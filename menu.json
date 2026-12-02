@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-21T08:15:19.476Z",
+ "updated": "2026-12-02T05:44:42.999Z",
  "cats": [
   {
    "id": "black",
@@ -97,7 +97,9 @@
    "best": true,
    "milk": true,
    "soldout": false,
-   "hidden": false
+   "hidden": false,
+   "desc": "",
+   "was": 0
   },
   {
    "id": "americano-honey-lemon",
@@ -298,6 +300,20 @@
    "hidden": false,
    "desc": "ช๊อกโกแลตเข้มข้มผสมกับเพสต์งาหอมๆมันๆ ออกมาเป็นรสชาติเข้มข้นมันนัวลงตัวกว่าที่คิด ทางร้านทำรสชาติเข้มข้นกว่าไม่มากอยู่แล้ว อยากให้ลองตามสูตรของทางร้านเลย แล้วจะติดใจ 😆",
    "was": 95
+  },
+  {
+   "id": "mmx5p4u6g",
+   "cat": "white",
+   "name": "ริชวานิลลา",
+   "en": "Rich Vanilla Latte",
+   "price": 80,
+   "image": "mmx5p4u6g-mx5pbehf.jpg",
+   "best": true,
+   "milk": false,
+   "soldout": false,
+   "hidden": false,
+   "desc": "นมผสมสูตร Ride เติมไซรัปวานิลา ราดด้วยช็อตกาแฟ และท๊อปด้วยครีมนม อร่อยลงตัว นัวๆ หอมๆ",
+   "was": 0
   }
  ]
 }
