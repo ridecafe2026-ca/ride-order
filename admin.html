@@ -103,7 +103,7 @@ label.f{display:grid;gap:6px;font-size:14px;color:var(--muted)}
 
   <section id="main" hidden>
     <div class="row" style="margin-top:6px"><button class="btn primary" id="addBtn">+ เพิ่มเมนูใหม่</button><button class="btn" id="catBtn">จัดการหมวด</button><span class="sub">แตะชื่อเมนูเพื่อแก้ไข · สวิตช์ = มีขาย / หมด</span></div>
-    <div id="list"></div>
+    <div id="campWrap"></div><div id="list"></div>
   </section>
   <div class="status" id="loading">กำลังโหลด…</div>
 </div>
@@ -123,7 +123,7 @@ let CATS=DEFAULT_CATS.map(c=>({...c}));
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let token=""; try{token=localStorage.getItem("rideToken")||"";}catch(e){}
-let items=[], sha=null, dirty=new Set(), pending={}; // pending[id]={dataUrl,b64}
+let CAMPAIGN={on:false,pct:10}, items=[], sha=null, dirty=new Set(), pending={}; // pending[id]={dataUrl,b64}
 
 function setStatus(t,cls=""){ const s=$("#status"); s.textContent=t; s.className="status "+cls; }
 function markDirty(id){ dirty.add(id); $("#publish").disabled=false; $("#publish").textContent=`บันทึกและเผยแพร่ (${dirty.size} รายการ)`; setStatus("ยังไม่ได้บันทึก"); }
@@ -141,7 +141,7 @@ async function load(){
   if(!token){ $("#setup").hidden=false; $("#loading").hidden=true; return; }
   try{
     const f=await gh("menu.json");
-    sha=f.sha; const data=JSON.parse(dec(f.content)); items=data.items||[]; CATS=(data.cats&&data.cats.length?data.cats:DEFAULT_CATS).map(c=>({...c}));
+    sha=f.sha; const data=JSON.parse(dec(f.content)); items=(data.items||[]).map(normItem); CAMPAIGN={on:!!(data.campaign&&data.campaign.on),pct:data.campaign?+data.campaign.pct||0:10}; CATS=(data.cats&&data.cats.length?data.cats:DEFAULT_CATS).map(c=>({...c}));
     dirty.clear(); pending={};
     $("#setup").hidden=true; $("#main").hidden=false; $("#bar").hidden=false;
     $("#publish").disabled=true; $("#publish").textContent="บันทึกและเผยแพร่"; setStatus("ข้อมูลล่าสุด");
@@ -152,7 +152,14 @@ async function load(){
 document.addEventListener("error",e=>{ const im=e.target; if(im&&im.tagName==="IMG"&&!im.dataset.raw){ const m=(im.getAttribute("src")||"").match(/images\/([^?#/]+)$/); if(m){ im.dataset.raw=1; im.src="https://raw.githubusercontent.com/ridecafe2026-ca/ride-order/main/images/"+m[1]; } } },true);
 function thumb(i){ if(pending[i.id]) return pending[i.id].dataUrl; if(!i.image) return ""; return /^https?:/.test(i.image)?i.image:"images/"+i.image; }
 
+function normItem(i){ if(!i.disc && i.was>i.price){ i.disc={t:"baht",v:i.was-i.price}; i.price=i.was; } delete i.was; if(!i.disc||!(i.disc.v>0)){ delete i.disc; delete i.stack; } return i; }
+function itemOff(i){ const d=i.disc; if(!d||!(d.v>0)) return 0; const v=d.t==="pct"?Math.round(i.price*Math.min(d.v,100)/100):Math.round(d.v); return Math.max(0,Math.min(v,i.price)); }
+function campBox(){ return `<div class="box" id="camp" style="margin:10px 0"><b>🎉 แคมเปญสั่งผ่าน LINE</b>
+  <div class="row" style="align-items:center;margin-top:6px"><button class="toggle" id="campOn" aria-pressed="${CAMPAIGN.on}" aria-label="เปิดแคมเปญ"></button><span>${CAMPAIGN.on?"เปิดอยู่":"ปิดอยู่"}</span>
+  <label style="margin-left:auto">ลด <input type="number" id="campPct" min="0" max="50" inputmode="numeric" value="${CAMPAIGN.pct}" style="width:64px"> % ทุกแก้ว</label></div>
+  <div class="sub">ลูกค้าทุกคนที่สั่งผ่าน LINE ได้ส่วนลดนี้ · พาร์ทเนอร์ได้ 10% เท่าเดิม (ถ้าแคมเปญมากกว่า 10% ใช้ของแคมเปญ ไม่ลดซ้อน) · เมนูที่มีส่วนลดของตัวเองจะไม่ได้ลดเพิ่ม เว้นแต่ติ๊ก "ลดเพิ่ม" ในเมนูนั้น</div></div>`; }
 function renderList(){
+  $("#campWrap").innerHTML=campBox();
   const known=new Set(CATS.map(c=>c.id));
   const groups=[...CATS.map(c=>[c.id,c.name])];
   if(items.some(i=>!known.has(i.cat))) groups.push(["__none","ไม่มีหมวด (กรุณาเลือกหมวดใหม่)"]);
@@ -162,7 +169,7 @@ function renderList(){
     return `<div class="cat">${label}</div><div class="list">${rows.map(({it,idx})=>`
       <div class="item${dirty.has(it.id)?" dirty":""}">
         ${thumb(it)?`<img class="thumb" src="${esc(thumb(it))}" alt="">`:`<div class="thumb"></div>`}
-        <div class="t" data-edit="${idx}"><div class="n">${esc(it.name)}</div><div class="p">${it.was>it.price?`<s style="opacity:.6">฿${esc(it.was)}</s> `:""}฿${esc(it.price)}</div>
+        <div class="t" data-edit="${idx}"><div class="n">${esc(it.name)}</div><div class="p">${itemOff(it)?`<s style="opacity:.6">฿${esc(it.price)}</s> ฿${it.price-itemOff(it)} <span class="tag">${it.disc.t==="pct"?"−"+it.disc.v+"%":"−฿"+it.disc.v}${it.stack?" +แคมเปญ":""}</span>`:"฿"+esc(it.price)}</div>
           <div class="tags">${it.best?'<span class="tag best">แนะนำ</span>':""}${it.soldout?'<span class="tag out">หมด</span>':""}${it.hidden?'<span class="tag hid">ซ่อน</span>':""}${dirty.has(it.id)?'<span class="tag">ยังไม่บันทึก</span>':""}</div></div>
         <div class="sw"><button class="toggle" data-sold="${idx}" aria-pressed="${!it.soldout}" aria-label="มีขาย"></button>${it.soldout?"หมด":"มีขาย"}</div>
       </div>`).join("")}</div>`;
@@ -187,8 +194,13 @@ function editSheet(idx){
       <label class="f">ชื่อเมนู (ไทย)<input type="text" id="f-name" value="${esc(it.name)}"></label>
       <label class="f">ชื่อเมนู (อังกฤษ)<input type="text" id="f-en" value="${esc(it.en)}"></label>
       <label class="f">รายละเอียดสินค้า (ถ้ามี)<textarea id="f-desc" rows="3" maxlength="200" placeholder="เช่น ใช้เมล็ด Long Drive คั่วกลางค่อนเข้ม">${esc(it.desc||"")}</textarea><span class="sub">ขึ้นตัวเล็กใต้รูปเมนู เหนือระดับความหวาน เว้นว่างได้</span></label>
-      <label class="f">ราคาขาย (บาท)<input type="number" id="f-price" inputmode="numeric" min="0" value="${esc(it.price||"")}"></label>
-      <label class="f">ราคาปกติก่อนลด (ใส่เฉพาะช่วงโปร เว้นว่าง = ไม่มีโปร)<input type="number" id="f-was" inputmode="numeric" min="0" placeholder="เช่น 95" value="${esc(it.was||"")}"></label>
+      <label class="f">ราคาปกติ (บาท)<input type="number" id="f-price" inputmode="numeric" min="0" value="${esc(it.price||"")}"></label>
+      <div class="box" style="margin:0;background:var(--bg)"><b>ส่วนลดเมนูนี้</b> <span class="sub">(เว้นว่าง = ไม่มีส่วนลด)</span>
+        <div class="row" style="align-items:center"><input type="number" id="f-dv" inputmode="decimal" min="0" placeholder="เช่น 10" value="${esc(it.disc?it.disc.v:"")}" style="flex:1">
+        <select id="f-dt"><option value="baht"${!it.disc||it.disc.t==="baht"?" selected":""}>บาท</option><option value="pct"${it.disc&&it.disc.t==="pct"?" selected":""}>%</option></select></div>
+        <div class="sub" id="f-dprev"></div>
+        <div class="checks"><label><input type="radio" name="f-st" value="0"${it.stack?"":" checked"}> ใช้ส่วนลดนี้แทนแคมเปญ (ไม่ลดเพิ่ม)</label>
+        <label><input type="radio" name="f-st" value="1"${it.stack?" checked":""}> ลดเพิ่มจากแคมเปญอีก (แคมเปญคิด % จากราคาปกติ)</label></div></div>
       <label class="f">หมวด<select id="f-cat">${CATS.map(c=>`<option value="${esc(c.id)}"${c.id===it.cat?" selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
       <div class="checks">
         <label><input type="checkbox" id="f-best"${it.best?" checked":""}> อยู่ในเมนูแนะนำ</label>
@@ -202,18 +214,22 @@ function editSheet(idx){
       ${isNew?"":`<button class="btn danger" id="del">ลบเมนูนี้</button>`}`);
     $("#pic").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ Object.assign(it,read()); const url=URL.createObjectURL(f); const r=await cropImage(url); if(r){ photo=r; } else URL.revokeObjectURL(url); draw(); }catch(err){ $("#fErr").textContent="อ่านรูปไม่ได้ ลองรูปอื่น"; } };
     if($("#editPic")) $("#editPic").onclick=async()=>{ try{ Object.assign(it,read()); const r=await cropImage(photo?photo.orig:thumb(it), photo&&photo.state); if(r){ photo=r; draw(); } }catch(err){ $("#fErr").textContent="เปิดรูปนี้แก้ไม่ได้ ลองเลือกรูปใหม่"; } };
-    const read=()=>({...it,name:$("#f-name").value.trim(),en:$("#f-en").value.trim(),desc:$("#f-desc").value.trim(),price:Math.round(+$("#f-price").value),was:Math.round(+$("#f-was").value)||0,cat:$("#f-cat").value,
+    const dRead=()=>{ const v=+$("#f-dv").value, t=$("#f-dt").value; if(!(v>0)) return {disc:undefined,stack:undefined}; return {disc:{t,v:t==="pct"?Math.round(v*10)/10:Math.round(v)},stack:document.querySelector('input[name="f-st"]:checked').value==="1"}; };
+    const dPrev=()=>{ const v=read(); const off=itemOff(v); $("#f-dprev").textContent=off&&v.price>0?`ลูกค้าเห็น ฿${v.price} → ฿${v.price-off}`+(v.stack&&CAMPAIGN.on?` แล้วลดแคมเปญอีก ${CAMPAIGN.pct}% (฿${Math.round(v.price*CAMPAIGN.pct)/100})`:""):""; };
+    const read=()=>({...it,name:$("#f-name").value.trim(),en:$("#f-en").value.trim(),desc:$("#f-desc").value.trim(),price:Math.round(+$("#f-price").value),...dRead(),cat:$("#f-cat").value,
       best:$("#f-best").checked,milk:$("#f-milk").checked,soldout:$("#f-sold").checked,hidden:$("#f-hidden").checked});
     $("#ok").onclick=()=>{
       const v=read();
       if(!v.name){ $("#fErr").textContent="ใส่ชื่อเมนูก่อน"; return; }
       if(!(v.price>0)){ $("#fErr").textContent="ใส่ราคาเป็นตัวเลข"; return; }
-      if(v.was && v.was<=v.price){ $("#fErr").textContent="ราคาปกติก่อนลด ต้องมากกว่าราคาขาย (ถ้าไม่มีโปรให้เว้นว่าง)"; return; }
+      if(v.disc&&v.disc.t==="pct"&&v.disc.v>=100||v.disc&&v.disc.t==="baht"&&v.disc.v>=v.price){ $("#fErr").textContent="ส่วนลดต้องน้อยกว่าราคาปกติ"; return; }
+      if(!v.disc){ delete v.disc; delete v.stack; }
       if(photo) pending[v.id]=photo;
       if(isNew) items.push(v); else items[idx]=v;
       markDirty(v.id); closeSheet(); renderList();
     };
     $("#cancel").onclick=closeSheet;
+    ["f-dv","f-dt","f-price"].forEach(k=>$("#"+k).oninput=$("#"+k).onchange=dPrev); document.querySelectorAll('input[name="f-st"]').forEach(r=>r.onchange=dPrev); dPrev();
     if(!isNew){
       $("#del").onclick=()=>{ if($("#del").dataset.sure){ items.splice(idx,1); delete pending[it.id]; markDirty(it.id); closeSheet(); renderList(); } else { $("#del").dataset.sure=1; $("#del").textContent="กดอีกครั้งเพื่อยืนยันการลบ"; } };
       const move=d=>{ const v=read(); items[idx]=v; let j=idx+d; while(j>=0&&j<items.length&&items[j].cat!==v.cat) j+=d; if(j<0||j>=items.length) return; [items[idx],items[j]]=[items[j],items[idx]]; markDirty(v.id); closeSheet(); renderList(); };
@@ -329,7 +345,7 @@ async function publish(){
       items.find(i=>i.id===id).image=name;
     }
     setStatus("กำลังบันทึกเมนู…");
-    const body=JSON.stringify({updated:new Date().toISOString(),cats:CATS,items},null,1);
+    const body=JSON.stringify({updated:new Date().toISOString(),campaign:CAMPAIGN,cats:CATS,items},null,1);
     const r=await gh("menu.json",{method:"PUT",body:JSON.stringify({message:"Update menu",content:enc(body),sha,branch:BRANCH})});
     sha=r.content.sha; pending={}; dirty.clear();
     btn.textContent="บันทึกและเผยแพร่"; renderList();
@@ -344,6 +360,8 @@ document.addEventListener("click",e=>{
 });
 $("#addBtn").onclick=()=>editSheet(-1);
 $("#catBtn").onclick=()=>catSheet();
+$("#campWrap").onclick=e=>{ if(e.target.id==="campOn"){ CAMPAIGN.on=!CAMPAIGN.on; markDirty("__campaign"); renderList(); } };
+$("#campWrap").onchange=e=>{ if(e.target.id==="campPct"){ const v=Math.max(0,Math.min(50,Math.round(+e.target.value||0))); CAMPAIGN.pct=v; markDirty("__campaign"); renderList(); } };
 $("#scrim").onclick=closeSheet;
 $("#publish").onclick=publish;
 $("#keyBtn").onclick=()=>{ $("#setup").hidden=!$("#setup").hidden; };

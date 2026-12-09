@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ข้อมูลร้าน RIDE COFFEE</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<style>
+:root{--navy:#0b1630;--blue:#123a8a;--card:#141d45;--line:#26306a;--txt:#e9ecff;--muted:#9aa6d8;--yellow:#ffc400}
+*{box-sizing:border-box}
+body{margin:0;background:var(--navy);color:var(--txt);font-family:"IBM Plex Sans Thai",sans-serif;padding:20px 18px calc(24px + env(safe-area-inset-bottom))}
+.brand{font-family:Kanit,sans-serif;letter-spacing:.25em;font-size:13px;color:var(--muted)}
+h1{font-family:Kanit,sans-serif;font-size:26px;margin:4px 0 16px}
+.map{display:block;width:100%;border-radius:16px;border:1px solid var(--line);background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px}
+.r{display:flex;gap:12px;align-items:flex-start;padding:6px 0;font-size:15px;line-height:1.45}
+.r .i{font-size:20px;width:26px;text-align:center}
+.r b{display:block;font-family:Kanit,sans-serif;font-weight:500;color:var(--muted);font-size:13px}
+.hours{color:var(--yellow);font-family:Kanit,sans-serif;font-size:22px;font-weight:600}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+a.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:14px;text-decoration:none;font-family:Kanit,sans-serif;font-weight:500;font-size:16px}
+.map-btn{background:#fff;color:var(--blue)}
+.call-btn{background:var(--yellow);color:#1a1a1a}
+.order{grid-column:1/3;background:var(--blue);color:#fff;border:1px solid #2d5bd0}
+</style>
+</head>
+<body>
+<div class="brand">RIDE COFFEE</div>
+<h1>ข้อมูลร้าน</h1>
+
+<img class="map" src="images/shop-map.png" alt="แผนที่ร้าน RIDE COFFEE ติดธนาคารออมสิน สาขาบงคำ" onerror="this.remove()">
+
+<div class="card">
+  <div class="r"><span class="i">🕖</span><div><b>เวลาเปิด-ปิด</b>เปิดทุกวัน <span class="hours">07:15–16:00 น.</span></div></div>
+  <div class="r"><span class="i">📍</span><div><b>ที่อยู่</b>41 หมู่ 1 ถนนอุดร-หนองคาย ต.หนองบัว อ.เมืองอุดรธานี 41000<br><span style="color:var(--muted)">ติดธนาคารออมสิน สาขาบงคำ</span></div></div>
+  <div class="r"><span class="i">📞</span><div><b>โทร</b>086-465-1435</div></div>
+  <div class="r"><span class="i">💬</span><div><b>LINE</b>@ridecafeudon</div></div>
+</div>
+
+<div class="btns">
+  <a class="btn map-btn" href="https://maps.app.goo.gl/pd9axLa6mxcdtyUR7" target="_blank" rel="noopener">🗺️ นำทาง</a>
+  <a class="btn call-btn" href="tel:0864651435">📞 โทรหาร้าน</a>
+  <a class="btn order" href="https://liff.line.me/2012186332-euJlp03P?mode=pickup">☕ สั่งเลย รับหน้าร้าน</a>
+</div>
+</body>
+</html>
