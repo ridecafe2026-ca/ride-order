@@ -1,5 +1,9 @@
 {
- "updated": "2026-12-03T01:15:04.762Z",
+ "updated": "2026-12-09T04:46:11.375Z",
+ "campaign": {
+  "on": true,
+  "pct": 10
+ },
  "cats": [
   {
    "id": "black",
@@ -98,8 +102,7 @@
    "milk": true,
    "soldout": false,
    "hidden": false,
-   "desc": "",
-   "was": 0
+   "desc": ""
   },
   {
    "id": "americano-honey-lemon",
@@ -292,14 +295,17 @@
    "cat": "noncoffee",
    "name": "ช็อกโกแลตงาดำ",
    "en": "Chocolate Black Sesame",
-   "price": 85,
+   "price": 95,
    "image": "mmwooq3yr-mwooxzgy.jpg",
    "best": true,
    "milk": true,
    "soldout": false,
    "hidden": false,
    "desc": "ช๊อกโกแลตเข้มข้มผสมกับเพสต์งาหอมๆมันๆ ออกมาเป็นรสชาติเข้มข้นมันนัวลงตัวกว่าที่คิด ทางร้านทำรสชาติเข้มข้นกว่าไม่มากอยู่แล้ว อยากให้ลองตามสูตรของทางร้านเลย แล้วจะติดใจ 😆",
-   "was": 95
+   "disc": {
+    "t": "baht",
+    "v": 10
+   }
   },
   {
    "id": "mmx5p4u6g",
@@ -312,8 +318,7 @@
    "milk": false,
    "soldout": false,
    "hidden": false,
-   "desc": "นมผสมสูตร Ride เติมไซรัปวานิลา ราดด้วยช็อตกาแฟ และท๊อปด้วยครีมนม อร่อยลงตัว นัวๆ หอมๆ",
-   "was": 0
+   "desc": "นมผสมสูตร Ride เติมไซรัปวานิลา ราดด้วยช็อตกาแฟ และท๊อปด้วยครีมนม อร่อยลงตัว นัวๆ หอมๆ"
   },
   {
    "id": "mmx6uzxxh",
