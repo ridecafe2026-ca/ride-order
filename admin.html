@@ -76,6 +76,14 @@ label.f{display:grid;gap:6px;font-size:14px;color:var(--muted)}
 .checks label{display:flex;gap:10px;align-items:center;font-size:16px}
 .checks input{width:22px;height:22px}
 .err{color:var(--bad);font-size:14px}
+.chrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 84px;gap:6px;align-items:center}
+.chrow input{padding:10px}
+.mini{padding:8px 10px;font-size:14px;border-radius:10px}
+.pill{display:inline-block;font-size:13px;border-radius:8px;padding:2px 8px;background:var(--surface-2);margin:2px 4px 2px 0}
+.pill.off{opacity:.5;text-decoration:line-through}
+details.pick{background:var(--bg);border-radius:10px;padding:8px 12px}
+details.pick summary{cursor:pointer;color:var(--muted);font-size:14px}
+input[type=date],input[type=time]{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;min-width:0}
 </style>
 </head>
 <body>
@@ -102,7 +110,8 @@ label.f{display:grid;gap:6px;font-size:14px;color:var(--muted)}
   </section>
 
   <section id="main" hidden>
-    <div class="row" style="margin-top:6px"><button class="btn primary" id="addBtn">+ เพิ่มเมนูใหม่</button><button class="btn" id="catBtn">จัดการหมวด</button><span class="sub">แตะชื่อเมนูเพื่อแก้ไข · สวิตช์ = มีขาย / หมด</span></div>
+    <div class="row" style="margin-top:6px"><button class="btn primary" id="addBtn">+ เพิ่มเมนูใหม่</button><button class="btn" id="catBtn">จัดการหมวด</button><button class="btn" id="optBtn">ตัวเลือกเสริม (เมล็ด/นม/ท็อปปิ้ง)</button><button class="btn" id="partBtn">พาร์ทเนอร์</button></div>
+    <div class="sub" style="margin-top:6px">แตะชื่อเมนูเพื่อแก้ไข · สวิตช์ = มีขาย / หมด</div>
     <div id="campWrap"></div><div id="list"></div>
   </section>
   <div class="status" id="loading">กำลังโหลด…</div>
@@ -124,6 +133,28 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let token=""; try{token=localStorage.getItem("rideToken")||"";}catch(e){}
 let CAMPAIGN={on:false,pct:10}, items=[], sha=null, dirty=new Set(), pending={}; // pending[id]={dataUrl,b64}
+/* ===== ค่าที่ผู้บริหารตั้งเองได้ (เก็บใน menu.json) ===== */
+const DEFAULT_SWEET=["125%","100%","75%","50%","25%","0%"];
+const PARTNER_KEYS=[["gsb","ปุ่มออมสิน"],["supalai","ปุ่มศุภาลัย"]];
+const DEFAULT_PARTNERS={gsb:{label:"พนักงานออมสิน สาขาบงคำ",pct:10,freeAt:5,freeItem:"americano",minDelivery:1},supalai:{label:"เพื่อนบ้านศุภาลัย",pct:10,freeAt:5,freeItem:"americano",minDelivery:1}};
+let SWEET=DEFAULT_SWEET.slice(), OPTIONS=[], PARTNERS=JSON.parse(JSON.stringify(DEFAULT_PARTNERS)), SHOP={closed:false,msg:"",hours:{on:false,open:"07:15",close:"16:00"}};
+const today=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+const dateState=o=>{ const t=today(); return o&&o.from&&t<o.from?"ยังไม่เริ่ม":o&&o.to&&t>o.to?"หมดเขตแล้ว":""; };
+const thDate=d=>d?d.split("-").reverse().join("/"):"";
+const dateText=o=>o&&(o.from||o.to)?`${o.from?"เริ่ม "+thDate(o.from):""}${o.from&&o.to?" ":""}${o.to?"ถึง "+thDate(o.to):""}`:"";
+/* ตัวเลือกชุดแรก: ย้ายจากของเดิมที่เคยเขียนไว้ในโค้ด (เมล็ด นม เกรดพิธี น้ำผึ้ง) */
+function legacyOptions(){ return [
+  {id:"bean",name:"เมล็ดกาแฟ",multi:false,req:true,cats:CATS.filter(c=>c.coffee).map(c=>c.id),items:[],not:[],choices:[{name:"Long Drive",note:"คั่วกลางค่อนเข้ม",add:0},{name:"View Point",note:"คั่วกลาง",add:0}]},
+  {id:"milk",name:"นม",multi:false,req:true,cats:[],items:items.filter(i=>i.milk).map(i=>i.id),not:[],choices:[{name:"นมวัว",add:0},{name:"นมโอ๊ต",add:0},{name:"Lactose-Free",add:5}]},
+  {id:"uji",name:"อัปเกรดมัทฉะ",multi:true,req:false,cats:CATS.filter(c=>c.matcha).map(c=>c.id),items:[],not:[],choices:[{name:"เกรดพิธี",note:"Uji Ceremony",add:30}]},
+  {id:"top",name:"ท็อปปิ้ง",multi:true,req:false,cats:[],items:items.some(i=>i.id==="americano")?["americano"]:[],not:[],choices:[{name:"น้ำผึ้ง",add:5}]}]; }
+const normGroup=g=>({id:String(g.id),name:String(g.name||""),multi:!!g.multi,req:!g.multi&&!!g.req,cats:[...(g.cats||[])],items:[...(g.items||[])],not:[...(g.not||[])],
+  choices:(g.choices||[]).map(c=>({name:String(c.name||""),...(c.note?{note:String(c.note)}:{}),add:Math.max(0,Math.round(+c.add||0)),...(c.off?{off:true}:{})}))});
+const applies=(g,it)=>((g.cats||[]).includes(it.cat)||(g.items||[]).includes(it.id))&&!(g.not||[]).includes(it.id);
+function setApplies(g,it,on){ g.items=g.items.filter(x=>x!==it.id); g.not=g.not.filter(x=>x!==it.id);
+  if(g.cats.includes(it.cat)){ if(!on) g.not.push(it.id); } else if(on) g.items.push(it.id); }
+function pruneOptions(){ const ids=new Set(items.map(i=>i.id)), cs=new Set(CATS.map(c=>c.id));
+  OPTIONS.forEach(g=>{ g.cats=g.cats.filter(c=>cs.has(c)); g.items=g.items.filter(i=>ids.has(i)); g.not=g.not.filter(i=>ids.has(i)); }); }
 
 function setStatus(t,cls=""){ const s=$("#status"); s.textContent=t; s.className="status "+cls; }
 function markDirty(id){ dirty.add(id); $("#publish").disabled=false; $("#publish").textContent=`บันทึกและเผยแพร่ (${dirty.size} รายการ)`; setStatus("ยังไม่ได้บันทึก"); }
@@ -142,6 +173,11 @@ async function load(){
   try{
     const f=await gh("menu.json");
     sha=f.sha; const data=JSON.parse(dec(f.content)); items=(data.items||[]).map(normItem); CAMPAIGN={on:!!(data.campaign&&data.campaign.on),pct:data.campaign?+data.campaign.pct||0:10}; CATS=(data.cats&&data.cats.length?data.cats:DEFAULT_CATS).map(c=>({...c}));
+    if(data.campaign){ CAMPAIGN.from=data.campaign.from||""; CAMPAIGN.to=data.campaign.to||""; }
+    SWEET=Array.isArray(data.sweet)?data.sweet.map(String):DEFAULT_SWEET.slice();
+    OPTIONS=(Array.isArray(data.options)?data.options:legacyOptions()).map(normGroup);
+    PARTNERS=JSON.parse(JSON.stringify(DEFAULT_PARTNERS)); Object.keys(PARTNERS).forEach(k=>Object.assign(PARTNERS[k],(data.partners||{})[k]||{}));
+    SHOP={closed:!!(data.shop&&data.shop.closed),msg:(data.shop&&data.shop.msg)||"",hours:{on:false,open:"07:15",close:"16:00",...((data.shop&&data.shop.hours)||{})}};
     dirty.clear(); pending={};
     $("#setup").hidden=true; $("#main").hidden=false; $("#bar").hidden=false;
     $("#publish").disabled=true; $("#publish").textContent="บันทึกและเผยแพร่"; setStatus("ข้อมูลล่าสุด");
@@ -154,12 +190,19 @@ function thumb(i){ if(pending[i.id]) return pending[i.id].dataUrl; if(!i.image) 
 
 function normItem(i){ if(!i.disc && i.was>i.price){ i.disc={t:"baht",v:i.was-i.price}; i.price=i.was; } delete i.was; if(!i.disc||!(i.disc.v>0)){ delete i.disc; delete i.stack; } return i; }
 function itemOff(i){ const d=i.disc; if(!d||!(d.v>0)) return 0; const v=d.t==="pct"?Math.round(i.price*Math.min(d.v,100)/100):Math.round(d.v); return Math.max(0,Math.min(v,i.price)); }
-function campBox(){ return `<div class="box" id="camp" style="margin:10px 0"><b>🎉 แคมเปญสั่งผ่าน LINE</b>
-  <div class="row" style="align-items:center;margin-top:6px"><button class="toggle" id="campOn" aria-pressed="${CAMPAIGN.on}" aria-label="เปิดแคมเปญ"></button><span>${CAMPAIGN.on?"เปิดอยู่":"ปิดอยู่"}</span>
+function shopBox(){ const h=SHOP.hours; return `<div class="box" id="shop" style="margin:10px 0"><b>🏪 รับออเดอร์ผ่าน LINE</b>
+  <div class="row" style="align-items:center;margin-top:6px"><button class="toggle" id="shopOn" aria-pressed="${!SHOP.closed}" aria-label="เปิดรับออเดอร์"></button><span>${SHOP.closed?'<b style="color:var(--bad)">ปิดรับออเดอร์ชั่วคราว</b>':"เปิดรับออเดอร์อยู่"}</span></div>
+  ${SHOP.closed?`<label class="f">ข้อความที่ลูกค้าเห็น (เว้นว่างได้)<input type="text" id="shopMsg" maxlength="120" placeholder="เช่น วันนี้ร้านปิดรับออเดอร์เร็ว ขออภัยครับ" value="${esc(SHOP.msg)}"></label>`:""}
+  <div class="checks"><label><input type="checkbox" id="shopH"${h.on?" checked":""}> รับออเดอร์เฉพาะช่วงเวลา (นอกเวลาลูกค้าดูเมนูได้ แต่กดสั่งไม่ได้)</label></div>
+  ${h.on?`<div class="row" style="align-items:center">ตั้งแต่ <input type="time" id="shopOpen" value="${esc(h.open)}"> ถึง <input type="time" id="shopClose" value="${esc(h.close)}"> น.</div>`:""}
+  <div class="sub">กดบันทึกและเผยแพร่แล้วมีผลภายใน 1–2 นาที</div></div>`; }
+function campBox(){ const st=dateState(CAMPAIGN); return `<div class="box" id="camp" style="margin:10px 0"><b>🎉 แคมเปญสั่งผ่าน LINE</b>
+  <div class="row" style="align-items:center;margin-top:6px"><button class="toggle" id="campOn" aria-pressed="${CAMPAIGN.on}" aria-label="เปิดแคมเปญ"></button><span>${CAMPAIGN.on?(st?`เปิดอยู่ แต่${st}`:"เปิดอยู่"):"ปิดอยู่"}</span>
   <label style="margin-left:auto">ลด <input type="number" id="campPct" min="0" max="50" inputmode="numeric" value="${CAMPAIGN.pct}" style="width:64px"> % ทุกแก้ว</label></div>
-  <div class="sub">ลูกค้าทุกคนที่สั่งผ่าน LINE ได้ส่วนลดนี้ · พาร์ทเนอร์ได้ 10% เท่าเดิม (ถ้าแคมเปญมากกว่า 10% ใช้ของแคมเปญ ไม่ลดซ้อน) · เมนูที่มีส่วนลดของตัวเองจะไม่ได้ลดเพิ่ม เว้นแต่ติ๊ก "ลดเพิ่ม" ในเมนูนั้น</div></div>`; }
+  <div class="row" style="align-items:center">ช่วงวันที่ (เว้นว่าง = ไม่จำกัด) <input type="date" id="campFrom" value="${esc(CAMPAIGN.from||"")}"> ถึง <input type="date" id="campTo" value="${esc(CAMPAIGN.to||"")}"></div>
+  <div class="sub">ลูกค้าทุกคนที่สั่งผ่าน LINE ได้ส่วนลดนี้ · พาร์ทเนอร์ได้ส่วนลดตามที่ตั้งในปุ่ม "พาร์ทเนอร์" (ถ้าแคมเปญมากกว่า ใช้ของแคมเปญ ไม่ลดซ้อน) · เมนูที่มีส่วนลดของตัวเองจะไม่ได้ลดเพิ่ม เว้นแต่ติ๊ก "ลดเพิ่ม" ในเมนูนั้น · ถึงวันสิ้นสุดแล้วแคมเปญหยุดเอง</div></div>`; }
 function renderList(){
-  $("#campWrap").innerHTML=campBox();
+  $("#campWrap").innerHTML=shopBox()+campBox();
   const known=new Set(CATS.map(c=>c.id));
   const groups=[...CATS.map(c=>[c.id,c.name])];
   if(items.some(i=>!known.has(i.cat))) groups.push(["__none","ไม่มีหมวด (กรุณาเลือกหมวดใหม่)"]);
@@ -169,7 +212,7 @@ function renderList(){
     return `<div class="cat">${label}</div><div class="list">${rows.map(({it,idx})=>`
       <div class="item${dirty.has(it.id)?" dirty":""}">
         ${thumb(it)?`<img class="thumb" src="${esc(thumb(it))}" alt="">`:`<div class="thumb"></div>`}
-        <div class="t" data-edit="${idx}"><div class="n">${esc(it.name)}</div><div class="p">${itemOff(it)?`<s style="opacity:.6">฿${esc(it.price)}</s> ฿${it.price-itemOff(it)} <span class="tag">${it.disc.t==="pct"?"−"+it.disc.v+"%":"−฿"+it.disc.v}${it.stack?" +แคมเปญ":""}</span>`:"฿"+esc(it.price)}</div>
+        <div class="t" data-edit="${idx}"><div class="n">${esc(it.name)}</div><div class="p">${itemOff(it)?`<s style="opacity:.6">฿${esc(it.price)}</s> ฿${it.price-itemOff(it)} <span class="tag">${it.disc.t==="pct"?"−"+it.disc.v+"%":"−฿"+it.disc.v}${it.stack?" +แคมเปญ":""}</span>${dateText(it.disc)?` <span class="tag${dateState(it.disc)?" out":""}">${dateState(it.disc)||dateText(it.disc)}</span>`:""}`:"฿"+esc(it.price)}</div>
           <div class="tags">${it.best?'<span class="tag best">แนะนำ</span>':""}${it.soldout?'<span class="tag out">หมด</span>':""}${it.hidden?'<span class="tag hid">ซ่อน</span>':""}${dirty.has(it.id)?'<span class="tag">ยังไม่บันทึก</span>':""}</div></div>
         <div class="sw"><button class="toggle" data-sold="${idx}" aria-pressed="${!it.soldout}" aria-label="มีขาย"></button>${it.soldout?"หมด":"มีขาย"}</div>
       </div>`).join("")}</div>`;
@@ -183,6 +226,7 @@ function editSheet(idx){
   const isNew=idx<0;
   const it=isNew?{id:"m"+Date.now().toString(36),cat:(CATS[0]||{}).id,name:"",en:"",price:"",image:"",best:false,milk:false,soldout:false,hidden:false}:{...items[idx]};
   let photo=pending[it.id]||null;
+  let gsel={}; const gReset=cat=>{ gsel={}; OPTIONS.forEach(g=>gsel[g.id]=applies(g,{id:it.id,cat})); }; gReset(it.cat);
   const draw=()=>{
     const src=photo?photo.dataUrl:thumb(it);
     openSheet(`<h2>${isNew?"เพิ่มเมนูใหม่":"แก้ไขเมนู"}</h2>
@@ -199,40 +243,48 @@ function editSheet(idx){
         <div class="row" style="align-items:center"><input type="number" id="f-dv" inputmode="decimal" min="0" placeholder="เช่น 10" value="${esc(it.disc?it.disc.v:"")}" style="flex:1">
         <select id="f-dt"><option value="baht"${!it.disc||it.disc.t==="baht"?" selected":""}>บาท</option><option value="pct"${it.disc&&it.disc.t==="pct"?" selected":""}>%</option></select></div>
         <div class="sub" id="f-dprev"></div>
+        <div class="row" style="align-items:center">ช่วงวันที่โปร <input type="date" id="f-dfrom" value="${esc(it.disc&&it.disc.from||"")}"> ถึง <input type="date" id="f-dto" value="${esc(it.disc&&it.disc.to||"")}"></div>
+        <div class="sub">เว้นว่าง = ลดตลอดจนกว่าจะลบ · ใส่วันสิ้นสุดแล้วราคาจะกลับเป็นปกติเองหลังวันนั้น</div>
         <div class="checks"><label><input type="radio" name="f-st" value="0"${it.stack?"":" checked"}> ใช้ส่วนลดนี้แทนแคมเปญ (ไม่ลดเพิ่ม)</label>
         <label><input type="radio" name="f-st" value="1"${it.stack?" checked":""}> ลดเพิ่มจากแคมเปญอีก (แคมเปญคิด % จากราคาปกติ)</label></div></div>
       <label class="f">หมวด<select id="f-cat">${CATS.map(c=>`<option value="${esc(c.id)}"${c.id===it.cat?" selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
       <div class="checks">
         <label><input type="checkbox" id="f-best"${it.best?" checked":""}> อยู่ในเมนูแนะนำ</label>
-        <label><input type="checkbox" id="f-milk"${it.milk?" checked":""}> ให้ลูกค้าเลือกนมได้</label>
         <label><input type="checkbox" id="f-sold"${it.soldout?" checked":""}> หมดชั่วคราว (ลูกค้าเห็นแต่สั่งไม่ได้)</label>
         <label><input type="checkbox" id="f-hidden"${it.hidden?" checked":""}> ซ่อนเมนูนี้ (ลูกค้าไม่เห็นเลย)</label>
       </div>
+      <div class="box" style="margin:0;background:var(--bg)"><b>ตัวเลือกเสริมของเมนูนี้</b>
+        ${OPTIONS.length?`<div class="checks">${OPTIONS.map(g=>`<label><input type="checkbox" data-gs="${esc(g.id)}"${gsel[g.id]?" checked":""}> ${esc(g.name)} <span class="sub">(${g.choices.map(c=>esc(c.name)+(c.add?` +${c.add}`:"")).join(", ")})</span></label>`).join("")}</div>`:`<div class="sub">ยังไม่มีกลุ่มตัวเลือก</div>`}
+        <div class="sub">เพิ่ม/แก้ตัวเลือกและราคาได้ที่ปุ่ม "ตัวเลือกเสริม" ในหน้าแรก</div></div>
       ${isNew?"":`<div class="row"><button class="btn" id="up">เลื่อนขึ้น</button><button class="btn" id="down">เลื่อนลง</button></div>`}
       <div class="err" id="fErr"></div>
       <div class="row"><button class="btn primary" id="ok" style="flex:1">ตกลง</button><button class="btn" id="cancel">ยกเลิก</button></div>
       ${isNew?"":`<button class="btn danger" id="del">ลบเมนูนี้</button>`}`);
     $("#pic").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ Object.assign(it,read()); const url=URL.createObjectURL(f); const r=await cropImage(url); if(r){ photo=r; } else URL.revokeObjectURL(url); draw(); }catch(err){ $("#fErr").textContent="อ่านรูปไม่ได้ ลองรูปอื่น"; } };
     if($("#editPic")) $("#editPic").onclick=async()=>{ try{ Object.assign(it,read()); const r=await cropImage(photo?photo.orig:thumb(it), photo&&photo.state); if(r){ photo=r; draw(); } }catch(err){ $("#fErr").textContent="เปิดรูปนี้แก้ไม่ได้ ลองเลือกรูปใหม่"; } };
-    const dRead=()=>{ const v=+$("#f-dv").value, t=$("#f-dt").value; if(!(v>0)) return {disc:undefined,stack:undefined}; return {disc:{t,v:t==="pct"?Math.round(v*10)/10:Math.round(v)},stack:document.querySelector('input[name="f-st"]:checked').value==="1"}; };
+    const dRead=()=>{ const v=+$("#f-dv").value, t=$("#f-dt").value; if(!(v>0)) return {disc:undefined,stack:undefined}; const df=$("#f-dfrom").value, dt=$("#f-dto").value; return {disc:{t,v:t==="pct"?Math.round(v*10)/10:Math.round(v),...(df?{from:df}:{}),...(dt?{to:dt}:{})},stack:document.querySelector('input[name="f-st"]:checked').value==="1"}; };
     const dPrev=()=>{ const v=read(); const off=itemOff(v); $("#f-dprev").textContent=off&&v.price>0?`ลูกค้าเห็น ฿${v.price} → ฿${v.price-off}`+(v.stack&&CAMPAIGN.on?` แล้วลดแคมเปญอีก ${CAMPAIGN.pct}% (฿${Math.round(v.price*CAMPAIGN.pct)/100})`:""):""; };
-    const read=()=>({...it,name:$("#f-name").value.trim(),en:$("#f-en").value.trim(),desc:$("#f-desc").value.trim(),price:Math.round(+$("#f-price").value),...dRead(),cat:$("#f-cat").value,
-      best:$("#f-best").checked,milk:$("#f-milk").checked,soldout:$("#f-sold").checked,hidden:$("#f-hidden").checked});
+    const read=()=>(document.querySelectorAll("[data-gs]").forEach(el=>gsel[el.dataset.gs]=el.checked),{...it,name:$("#f-name").value.trim(),en:$("#f-en").value.trim(),desc:$("#f-desc").value.trim(),price:Math.round(+$("#f-price").value),...dRead(),cat:$("#f-cat").value,
+      best:$("#f-best").checked,soldout:$("#f-sold").checked,hidden:$("#f-hidden").checked});
     $("#ok").onclick=()=>{
       const v=read();
       if(!v.name){ $("#fErr").textContent="ใส่ชื่อเมนูก่อน"; return; }
       if(!(v.price>0)){ $("#fErr").textContent="ใส่ราคาเป็นตัวเลข"; return; }
       if(v.disc&&v.disc.t==="pct"&&v.disc.v>=100||v.disc&&v.disc.t==="baht"&&v.disc.v>=v.price){ $("#fErr").textContent="ส่วนลดต้องน้อยกว่าราคาปกติ"; return; }
+      if(v.disc&&v.disc.from&&v.disc.to&&v.disc.from>v.disc.to){ $("#fErr").textContent="วันเริ่มโปรต้องไม่เกินวันสิ้นสุด"; return; }
       if(!v.disc){ delete v.disc; delete v.stack; }
+      document.querySelectorAll("[data-gs]").forEach(el=>gsel[el.dataset.gs]=el.checked);
+      OPTIONS.forEach(g=>{ if(applies(g,v)!==!!gsel[g.id]){ setApplies(g,v,!!gsel[g.id]); markDirty("__options"); } });
       if(photo) pending[v.id]=photo;
       if(isNew) items.push(v); else items[idx]=v;
       markDirty(v.id); closeSheet(); renderList();
     };
     $("#cancel").onclick=closeSheet;
+    $("#f-cat").onchange=()=>{ Object.assign(it,read()); gReset(it.cat); draw(); };
     ["f-dv","f-dt","f-price"].forEach(k=>$("#"+k).oninput=$("#"+k).onchange=dPrev); document.querySelectorAll('input[name="f-st"]').forEach(r=>r.onchange=dPrev); dPrev();
     if(!isNew){
-      $("#del").onclick=()=>{ if($("#del").dataset.sure){ items.splice(idx,1); delete pending[it.id]; markDirty(it.id); closeSheet(); renderList(); } else { $("#del").dataset.sure=1; $("#del").textContent="กดอีกครั้งเพื่อยืนยันการลบ"; } };
-      const move=d=>{ const v=read(); items[idx]=v; let j=idx+d; while(j>=0&&j<items.length&&items[j].cat!==v.cat) j+=d; if(j<0||j>=items.length) return; [items[idx],items[j]]=[items[j],items[idx]]; markDirty(v.id); closeSheet(); renderList(); };
+      $("#del").onclick=()=>{ if($("#del").dataset.sure){ items.splice(idx,1); delete pending[it.id]; pruneOptions(); markDirty(it.id); closeSheet(); renderList(); } else { $("#del").dataset.sure=1; $("#del").textContent="กดอีกครั้งเพื่อยืนยันการลบ"; } };
+      const move=d=>{ const v=read(); if(!v.disc){ delete v.disc; delete v.stack; } items[idx]=v; let j=idx+d; while(j>=0&&j<items.length&&items[j].cat!==v.cat) j+=d; if(j<0||j>=items.length) return; [items[idx],items[j]]=[items[j],items[idx]]; markDirty(v.id); closeSheet(); renderList(); };
       $("#up").onclick=()=>move(-1); $("#down").onclick=()=>move(1);
     }
   };
@@ -245,9 +297,8 @@ function catSheet(){
       <div class="sub">ลำดับหมวดตรงนี้ = ลำดับปุ่มหมวดที่ลูกค้าเห็น</div>
       ${CATS.map((c,k)=>{const n=items.filter(i=>i.cat===c.id).length; return `<div class="box" style="margin:0;background:var(--bg)">
         <label class="f">ชื่อหมวด<input type="text" data-cname="${k}" value="${esc(c.name)}"></label>
-        <div class="checks"><label><input type="checkbox" data-ccoffee="${k}"${c.coffee?" checked":""}> ให้เลือกเมล็ดกาแฟ (Long Drive / View Point)</label>
-        <label><input type="checkbox" data-cmatcha="${k}"${c.matcha?" checked":""}> ให้อัปเกรดมัทฉะเกรดพิธี</label>
-        <label><input type="checkbox" data-csweet="${k}"${c.nosweet?"":" checked"}> ให้เลือกระดับความหวาน (ปิดสำหรับขนม/อาหาร)</label></div>
+        <div class="checks"><label><input type="checkbox" data-csweet="${k}"${c.nosweet?"":" checked"}> ให้เลือกระดับความหวาน (ปิดสำหรับขนม/อาหาร)</label></div>
+        <div class="sub">ตัวเลือกเสริมของหมวดนี้: ${OPTIONS.filter(g=>g.cats.includes(c.id)).map(g=>esc(g.name)).join(", ")||"ไม่มี"} (ตั้งที่ปุ่ม "ตัวเลือกเสริม")</div>
         <div class="row"><span class="sub" style="flex:1">${n} เมนู</span><button class="btn" data-cup="${k}">ขึ้น</button><button class="btn" data-cdown="${k}">ลง</button><button class="btn danger" data-cdel="${k}" ${n?"disabled":""}>ลบ</button></div>
         ${n?'<div class="sub">ลบได้เมื่อไม่มีเมนูในหมวดนี้ (ย้ายเมนูไปหมวดอื่นก่อน)</div>':""}</div>`;}).join("")}
       <button class="btn" id="cAdd">+ เพิ่มหมวดใหม่</button>
@@ -263,9 +314,122 @@ function catSheet(){
     const b=e.target.closest("button"); if(!b) return;
     sync();
     if(b.dataset.cup||b.dataset.cdown){ const k=+(b.dataset.cup||b.dataset.cdown), j=k+(b.dataset.cup?-1:1); if(j<0||j>=CATS.length) return; [CATS[k],CATS[j]]=[CATS[j],CATS[k]]; markDirty("__cats"); draw(); }
-    else if(b.dataset.cdel){ CATS.splice(+b.dataset.cdel,1); markDirty("__cats"); draw(); }
+    else if(b.dataset.cdel){ CATS.splice(+b.dataset.cdel,1); pruneOptions(); markDirty("__cats"); draw(); }
     else if(b.id==="cAdd"){ CATS.push({id:"c"+Date.now().toString(36),name:"หมวดใหม่"}); markDirty("__cats"); draw(); const ins=document.querySelectorAll("[data-cname]"); const last=ins[ins.length-1]; last.focus(); last.select(); }
     else if(b.id==="cDone"){ if(CATS.some(c=>!c.name.trim())){ draw("ใส่ชื่อหมวดให้ครบ"); return; } $("#sheetIn").onclick=null; closeSheet(); renderList(); }
+  };
+}
+
+/* ===== ตัวเลือกเสริม: เมล็ด นม ท็อปปิ้ง ฯลฯ ===== */
+const typeText=g=>g.multi?"เลือกได้หลายอย่าง (ไม่บังคับ)":g.req?"เลือก 1 อย่าง (บังคับเลือก)":"เลือก 1 อย่าง (ไม่บังคับ)";
+const useText=g=>{ const cs=CATS.filter(c=>g.cats.includes(c.id)).map(c=>c.name); const n=items.filter(i=>applies(g,i)).length; return `${cs.length?"หมวด "+cs.join(", ")+" · ":""}ใช้กับ ${n} เมนู`; };
+function optSheet(msg=""){
+  openSheet(`<h2>ตัวเลือกเสริม</h2>
+    <div class="sub">สร้างกลุ่มตัวเลือกได้ไม่จำกัด เช่น เมล็ดกาแฟ นม ท็อปปิ้ง ร้อน/เย็น ขนาดแก้ว · ใส่ราคาบวกเพิ่มได้เอง · ลำดับตรงนี้ = ลำดับที่ลูกค้าเห็น</div>
+    ${OPTIONS.map((g,k)=>`<div class="box" style="margin:0;background:var(--bg)">
+      <div><b>${esc(g.name)}</b> <span class="sub">· ${typeText(g)}</span></div>
+      <div>${g.choices.map(c=>`<span class="pill${c.off?" off":""}">${esc(c.name)}${c.add?` +฿${c.add}`:""}${c.off?" (หมด)":""}</span>`).join("")||'<span class="sub">ยังไม่มีตัวเลือก</span>'}</div>
+      <div class="sub">${useText(g)}</div>
+      <div class="row"><button class="btn primary mini" data-gedit="${k}">แก้ไข</button><button class="btn mini" data-gup="${k}">ขึ้น</button><button class="btn mini" data-gdown="${k}">ลง</button></div></div>`).join("")}
+    <button class="btn" id="gAdd">+ เพิ่มกลุ่มตัวเลือกใหม่</button>
+    <div class="box" style="margin:0;background:var(--bg)"><b>ระดับความหวาน</b>
+      <input type="text" id="swIn" value="${esc(SWEET.join(", "))}">
+      <div class="sub">คั่นด้วยเครื่องหมายจุลภาค (,) เรียงตามที่อยากให้ลูกค้าเห็น · หมวดไหนไม่ต้องเลือกความหวาน ปิดได้ที่ "จัดการหมวด"</div></div>
+    <div class="err">${msg}</div>
+    <button class="btn primary" id="gDone">เสร็จ</button>`);
+  const syncSw=()=>{ const v=[...new Set($("#swIn").value.split(/[,，\n]+/).map(x=>x.trim().replace(/^หวาน\s*/,"")).filter(Boolean))].slice(0,9);
+    if(v.join("|")!==SWEET.join("|")){ if(v.some(x=>/[|<>"]/.test(x)||x.length>12)) return "ระดับความหวานสั้นไม่เกิน 12 ตัวอักษร และห้ามมีเครื่องหมาย | < > \""; SWEET=v; markDirty("__sweet"); } return ""; };
+  $("#sheetIn").onclick=e=>{
+    const b=e.target.closest("button"); if(!b) return;
+    const er=syncSw(); if(er){ optSheet(er); return; }
+    if(b.dataset.gedit) groupSheet(+b.dataset.gedit);
+    else if(b.dataset.gup||b.dataset.gdown){ const k=+(b.dataset.gup||b.dataset.gdown), j=k+(b.dataset.gup?-1:1); if(j<0||j>=OPTIONS.length) return; [OPTIONS[k],OPTIONS[j]]=[OPTIONS[j],OPTIONS[k]]; markDirty("__options"); optSheet(); }
+    else if(b.id==="gAdd") groupSheet(-1);
+    else if(b.id==="gDone"){ $("#sheetIn").onclick=null; closeSheet(); renderList(); }
+  };
+}
+function groupSheet(gi){
+  const isNew=gi<0;
+  const g=isNew?{id:"g"+Date.now().toString(36),name:"",multi:false,req:true,cats:[],items:[],not:[],choices:[{name:"",add:0}]}:normGroup(OPTIONS[gi]);
+  const sync=()=>{ g.name=$("#g-name").value.trim(); const t=$("#g-type").value; g.multi=t==="multi"; g.req=t==="one";
+    document.querySelectorAll("[data-chn]").forEach(el=>{ const c=g.choices[+el.dataset.chn]; if(c) c.name=el.value.replace(/\s+/g," ").trim(); });
+    document.querySelectorAll("[data-cho]").forEach(el=>{ const c=g.choices[+el.dataset.cho]; if(c){ const v=el.value.trim(); if(v) c.note=v; else delete c.note; } });
+    document.querySelectorAll("[data-chp]").forEach(el=>{ const c=g.choices[+el.dataset.chp]; if(c) c.add=Math.max(0,Math.round(+el.value||0)); }); };
+  const draw=(msg="")=>{
+    openSheet(`<h2>${isNew?"เพิ่มกลุ่มตัวเลือก":"แก้ไขกลุ่มตัวเลือก"}</h2>
+      <label class="f">ชื่อกลุ่ม (ลูกค้าเห็นเป็นหัวข้อ)<input type="text" id="g-name" maxlength="30" placeholder="เช่น ท็อปปิ้ง, เมล็ดกาแฟ, ร้อน/เย็น" value="${esc(g.name)}"></label>
+      <label class="f">วิธีเลือก<select id="g-type"><option value="one"${!g.multi&&g.req?" selected":""}>เลือก 1 อย่าง · บังคับเลือก (เช่น เมล็ด นม)</option><option value="opt"${!g.multi&&!g.req?" selected":""}>เลือก 1 อย่าง · ไม่เลือกก็ได้</option><option value="multi"${g.multi?" selected":""}>เลือกได้หลายอย่าง · ไม่บังคับ (เช่น ท็อปปิ้ง)</option></select></label>
+      <div class="box" style="margin:0;background:var(--bg)"><b>ตัวเลือกในกลุ่มนี้</b>
+        <div class="chrow sub"><span>ชื่อ</span><span>คำอธิบาย (ถ้ามี)</span><span>บวกเพิ่ม (บาท)</span></div>
+        ${g.choices.map((c,k)=>`<div style="display:grid;gap:6px;padding-bottom:10px;border-bottom:1px dashed var(--line)">
+          <div class="chrow"><input type="text" data-chn="${k}" maxlength="30" placeholder="ชื่อตัวเลือก" value="${esc(c.name)}"><input type="text" data-cho="${k}" maxlength="30" placeholder="เช่น คั่วกลาง" value="${esc(c.note||"")}"><input type="number" data-chp="${k}" min="0" inputmode="numeric" placeholder="0" value="${c.add||""}"></div>
+          <div class="row"><button class="toggle" data-choff="${k}" aria-pressed="${!c.off}" aria-label="มีให้เลือก"></button><span class="sub" style="flex:1">${c.off?"หมดชั่วคราว":"มีให้เลือก"}</span><button class="btn mini" data-chup="${k}">ขึ้น</button><button class="btn mini" data-chdown="${k}">ลง</button><button class="btn danger mini" data-chdel="${k}">ลบ</button></div></div>`).join("")}
+        <button class="btn" id="chAdd">+ เพิ่มตัวเลือก</button>
+        <div class="sub">ตัวเลือกแรกในกลุ่มแบบ "บังคับเลือก" จะถูกเลือกไว้ให้ลูกค้าก่อน · ราคา 0 = ไม่บวกเพิ่ม</div></div>
+      <div class="box" style="margin:0;background:var(--bg)"><b>ใช้กับเมนูไหน</b>
+        <div class="sub">ติ๊กทั้งหมวด หรือกดดูรายเมนูเพื่อเพิ่ม/ยกเว้นทีละเมนู</div>
+        ${CATS.map(c=>{ const its=items.filter(i=>i.cat===c.id), n=its.filter(i=>applies(g,i)).length; return `<div class="checks"><label><input type="checkbox" data-gcat="${esc(c.id)}"${g.cats.includes(c.id)?" checked":""}> ทั้งหมวด ${esc(c.name)}</label></div>
+          ${its.length?`<details class="pick"${n&&n<its.length?" open":""}><summary>รายเมนูในหมวดนี้ (ใช้อยู่ ${n}/${its.length})</summary><div class="checks" style="margin-top:8px">${its.map(i=>`<label><input type="checkbox" data-git="${esc(i.id)}"${applies(g,i)?" checked":""}> ${esc(i.name)}</label>`).join("")}</div></details>`:""}`; }).join("")}</div>
+      <div class="err">${msg}</div>
+      <div class="row"><button class="btn primary" id="gOk" style="flex:1">ตกลง</button><button class="btn" id="gCancel">ยกเลิก</button></div>
+      ${isNew?"":`<button class="btn danger" id="gDel">ลบกลุ่มนี้ทั้งกลุ่ม</button>`}`);
+  };
+  draw();
+  $("#sheetIn").onchange=e=>{ const el=e.target;
+    if(el.dataset.gcat!==undefined){ sync(); const cid=el.dataset.gcat; g.cats=g.cats.filter(x=>x!==cid); if(el.checked) g.cats.push(cid);
+      const ids=items.filter(i=>i.cat===cid).map(i=>i.id); g.items=g.items.filter(x=>!ids.includes(x)); g.not=g.not.filter(x=>!ids.includes(x)); draw(); }
+    else if(el.dataset.git!==undefined){ sync(); const it=items.find(i=>i.id===el.dataset.git); if(it) setApplies(g,it,el.checked); draw(); } };
+  $("#sheetIn").onclick=e=>{
+    const b=e.target.closest("button"); if(!b) return;
+    sync();
+    const sw=(k,j)=>{ if(j<0||j>=g.choices.length) return; [g.choices[k],g.choices[j]]=[g.choices[j],g.choices[k]]; draw(); };
+    if(b.dataset.choff){ const c=g.choices[+b.dataset.choff]; if(c.off) delete c.off; else c.off=true; draw(); }
+    else if(b.dataset.chup) sw(+b.dataset.chup,+b.dataset.chup-1);
+    else if(b.dataset.chdown) sw(+b.dataset.chdown,+b.dataset.chdown+1);
+    else if(b.dataset.chdel){ g.choices.splice(+b.dataset.chdel,1); draw(); }
+    else if(b.id==="chAdd"){ g.choices.push({name:"",add:0}); draw(); const ins=document.querySelectorAll("[data-chn]"); ins[ins.length-1].focus(); }
+    else if(b.id==="gCancel"){ $("#sheetIn").onchange=null; optSheet(); }
+    else if(b.id==="gDel"){ if(b.dataset.sure){ OPTIONS.splice(gi,1); markDirty("__options"); $("#sheetIn").onchange=null; optSheet(); } else { b.dataset.sure=1; b.textContent="กดอีกครั้งเพื่อยืนยันการลบกลุ่มนี้"; } }
+    else if(b.id==="gOk"){
+      g.choices=g.choices.filter(c=>c.name);
+      const names=g.choices.map(c=>c.name), others=OPTIONS.filter((_,k)=>k!==gi).flatMap(o=>o.choices.map(c=>c.name));
+      const bad=names.find(n=>/[|<>"`]/.test(n)||n.startsWith("หวาน ")||n.startsWith("📝")||n.startsWith("🎁"));
+      const dup=names.find((n,k)=>names.indexOf(n)!==k)||names.find(n=>others.includes(n));
+      if(!g.name){ draw("ใส่ชื่อกลุ่มก่อน"); return; }
+      if(!g.choices.length){ g.choices=[{name:"",add:0}]; draw("ใส่ตัวเลือกอย่างน้อย 1 อย่าง"); return; }
+      if(bad){ draw(`ชื่อตัวเลือก "${esc(bad)}" ใช้ไม่ได้ (ห้ามมี | < > " และห้ามขึ้นต้นด้วยคำว่า หวาน)`); return; }
+      if(dup){ draw(`ชื่อตัวเลือก "${esc(dup)}" ซ้ำกับตัวเลือกอื่น กรุณาตั้งชื่อไม่ให้ซ้ำกัน (รวมถึงกลุ่มอื่นด้วย)`); return; }
+      if(g.choices.length>12){ draw("กลุ่มหนึ่งมีได้ไม่เกิน 12 ตัวเลือก"); return; }
+      if(isNew) OPTIONS.push(g); else OPTIONS[gi]=g;
+      markDirty("__options"); $("#sheetIn").onchange=null; optSheet();
+    }
+  };
+}
+/* ===== เงื่อนไขพาร์ทเนอร์ ===== */
+function partnerSheet(msg=""){
+  const P=JSON.parse(JSON.stringify(PARTNERS));
+  const pick=id=>items.filter(i=>!i.hidden).map(i=>`<option value="${esc(i.id)}"${i.id===id?" selected":""}>${esc(i.name)}</option>`).join("");
+  openSheet(`<h2>เงื่อนไขพาร์ทเนอร์</h2>
+    <div class="sub">ตั้งส่วนลด ของแถม และขั้นต่ำส่งฟรีของแต่ละกลุ่มได้เอง มีผลทั้งหน้าสั่งและตอนคิดเงิน</div>
+    ${PARTNER_KEYS.map(([k,btn])=>{ const p=P[k]; return `<div class="box" style="margin:0;background:var(--bg)"><b>${btn}</b>
+      <label class="f">ชื่อกลุ่มที่ลูกค้าเห็น<input type="text" data-pl="${k}" maxlength="40" value="${esc(p.label)}"></label>
+      <label class="f">ส่วนลด (% ต่อบิล · 0 = ไม่ลด)<input type="number" data-pp="${k}" min="0" max="50" inputmode="numeric" value="${p.pct}"></label>
+      <label class="f">ครบกี่แก้วต่อบิลได้ของแถม (0 = ไม่มีของแถม)<input type="number" data-pf="${k}" min="0" max="50" inputmode="numeric" value="${p.freeAt}"></label>
+      <label class="f">เมนูที่แถม<select data-pi="${k}">${pick(p.freeItem)}</select></label>
+      <label class="f">ส่งฟรีถึงที่ตั้งแต่กี่แก้ว<input type="number" data-pm="${k}" min="1" max="50" inputmode="numeric" value="${p.minDelivery}"></label></div>`; }).join("")}
+    <div class="sub">ของแถมจะให้ลูกค้าเลือกความหวานและตัวเลือกแบบบังคับ (เช่น เมล็ด) ของเมนูนั้น โดยไม่คิดเงินเพิ่ม</div>
+    <div class="err">${msg}</div>
+    <div class="row"><button class="btn primary" id="pOk" style="flex:1">ตกลง</button><button class="btn" id="pCancel">ยกเลิก</button></div>`);
+  $("#sheetIn").onclick=e=>{
+    const b=e.target.closest("button"); if(!b) return;
+    if(b.id==="pCancel"){ $("#sheetIn").onclick=null; closeSheet(); return; }
+    if(b.id!=="pOk") return;
+    const q=(a,k)=>document.querySelector(`[data-${a}="${k}"]`).value;
+    for(const [k] of PARTNER_KEYS){ const label=q("pl",k).trim().replace(/[<>"]/g,"");
+      if(!label){ partnerSheet("ใส่ชื่อกลุ่มให้ครบ"); return; }
+      P[k]={label,pct:Math.max(0,Math.min(50,Math.round(+q("pp",k)||0))),freeAt:Math.max(0,Math.min(50,Math.round(+q("pf",k)||0))),freeItem:q("pi",k)||P[k].freeItem,minDelivery:Math.max(1,Math.min(50,Math.round(+q("pm",k)||1)))}; }
+    if(JSON.stringify(P)!==JSON.stringify(PARTNERS)){ PARTNERS=P; markDirty("__partners"); }
+    $("#sheetIn").onclick=null; closeSheet(); renderList();
   };
 }
 
@@ -345,7 +509,13 @@ async function publish(){
       items.find(i=>i.id===id).image=name;
     }
     setStatus("กำลังบันทึกเมนู…");
-    const body=JSON.stringify({updated:new Date().toISOString(),campaign:CAMPAIGN,cats:CATS,items},null,1);
+    pruneOptions();
+    /* เก็บค่าแบบเดิมไว้ด้วย เผื่อเครื่องลูกค้ายังเปิดหน้าสั่งรุ่นเก่าค้างอยู่ */
+    const gById=id=>OPTIONS.find(g=>g.id===id);
+    CATS.forEach(c=>{ c.coffee=!!(gById("bean")&&gById("bean").cats.includes(c.id)); c.matcha=!!(gById("uji")&&gById("uji").cats.includes(c.id)); });
+    items.forEach(i=>{ i.milk=!!(gById("milk")&&applies(gById("milk"),i)); });
+    const camp={on:!!CAMPAIGN.on,pct:CAMPAIGN.pct,...(CAMPAIGN.from?{from:CAMPAIGN.from}:{}),...(CAMPAIGN.to?{to:CAMPAIGN.to}:{})};
+    const body=JSON.stringify({updated:new Date().toISOString(),shop:SHOP,campaign:camp,partners:PARTNERS,sweet:SWEET,options:OPTIONS,cats:CATS,items},null,1);
     const r=await gh("menu.json",{method:"PUT",body:JSON.stringify({message:"Update menu",content:enc(body),sha,branch:BRANCH})});
     sha=r.content.sha; pending={}; dirty.clear();
     btn.textContent="บันทึกและเผยแพร่"; renderList();
@@ -360,8 +530,16 @@ document.addEventListener("click",e=>{
 });
 $("#addBtn").onclick=()=>editSheet(-1);
 $("#catBtn").onclick=()=>catSheet();
-$("#campWrap").onclick=e=>{ if(e.target.id==="campOn"){ CAMPAIGN.on=!CAMPAIGN.on; markDirty("__campaign"); renderList(); } };
-$("#campWrap").onchange=e=>{ if(e.target.id==="campPct"){ const v=Math.max(0,Math.min(50,Math.round(+e.target.value||0))); CAMPAIGN.pct=v; markDirty("__campaign"); renderList(); } };
+$("#optBtn").onclick=()=>optSheet();
+$("#partBtn").onclick=()=>partnerSheet();
+$("#campWrap").onclick=e=>{ if(e.target.id==="campOn"){ CAMPAIGN.on=!CAMPAIGN.on; markDirty("__campaign"); renderList(); }
+  else if(e.target.id==="shopOn"){ SHOP.closed=!SHOP.closed; markDirty("__shop"); renderList(); } };
+$("#campWrap").onchange=e=>{ const el=e.target;
+  if(el.id==="campPct"){ const v=Math.max(0,Math.min(50,Math.round(+el.value||0))); CAMPAIGN.pct=v; markDirty("__campaign"); renderList(); }
+  else if(el.id==="campFrom"||el.id==="campTo"){ const f=$("#campFrom").value, t=$("#campTo").value; if(f&&t&&f>t){ el.value=""; setStatus("วันเริ่มแคมเปญต้องไม่เกินวันสิ้นสุด","bad"); return; } CAMPAIGN.from=f; CAMPAIGN.to=t; markDirty("__campaign"); renderList(); }
+  else if(el.id==="shopMsg"){ SHOP.msg=el.value.trim().replace(/[<>]/g,""); markDirty("__shop"); }
+  else if(el.id==="shopH"){ SHOP.hours.on=el.checked; markDirty("__shop"); renderList(); }
+  else if(el.id==="shopOpen"||el.id==="shopClose"){ const o=$("#shopOpen").value, c=$("#shopClose").value; if(!o||!c||o>=c){ setStatus("เวลาเปิดต้องมาก่อนเวลาปิด","bad"); renderList(); return; } SHOP.hours.open=o; SHOP.hours.close=c; markDirty("__shop"); renderList(); } };
 $("#scrim").onclick=closeSheet;
 $("#publish").onclick=publish;
 $("#keyBtn").onclick=()=>{ $("#setup").hidden=!$("#setup").hidden; };

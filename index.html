@@ -192,6 +192,7 @@ textarea,input{width:100%;box-sizing:border-box;background:var(--bg);border:1px 
     <div class="brand">RIDE COFFEE</div>
     <h1 id="title">เมนูทั้งหมด</h1>
     <div class="perk" id="perk" hidden></div>
+    <div class="note" id="closed" hidden style="margin-top:8px;font-size:15px"></div>
   </header>
   <nav class="chips" id="chips" aria-label="หมวดเมนู"></nav>
   <main class="grid" id="grid"></main>
@@ -212,7 +213,7 @@ const CONFIG = {
   howto: { gsb: "videos/howto-gsb.mp4", supalai: "videos/howto-supalai.mp4" },
   columns: 3             // จำนวนเมนูต่อแถว (2, 3 หรือ 4)
 };
-const SWEET = ["125%","100%","75%","50%","25%","0%"];
+let SWEET = ["125%","100%","75%","50%","25%","0%"];   // ระดับความหวาน (แก้ได้ในหน้า admin)
 /* coffee:true = เลือกเมล็ดได้, matcha:true = อัปเกรดมัทฉะเกรดพิธีได้ */
 let CATS = [
   {id:"black", name:"BLACK COFFEE", tint:"#5A3A26", coffee:true},
@@ -225,6 +226,7 @@ const BEANS = [{name:"Long Drive", note:"คั่วกลางค่อนเ
 const MILKS = [{name:"นมวัว", add:0},{name:"นมโอ๊ต", add:0},{name:"Lactose-Free", add:5}];
 const UJI = {name:"มัทฉะเกรดพิธี (Uji Ceremony)", add:30};
 const HONEY = {name:"น้ำผึ้ง", add:5, items:["americano"]}; // ท็อปปิ้งน้ำผึ้ง (เมนูที่มีให้เลือก)
+/* ค่าด้านบน (BEANS/MILKS/UJI/HONEY) เป็นค่าสำรองเท่านั้น — ของจริงอ่านจาก "กลุ่มตัวเลือก" ใน menu.json (แก้ในหน้า admin) */
 /* เมนู: image = ชื่อไฟล์ในโฟลเดอร์ images/ (เว้นว่างได้), best = เมนูแนะนำ, milk:true = เลือกนมได้ */
 let MENU = [   /* สำรอง: หน้าเว็บอ่านเมนูจริงจากไฟล์ menu.json (แก้ผ่านหน้า admin) */
   {id:"americano", cat:"black", name:"อเมริกาโน่", en:"Americano", price:65, image:""},
@@ -266,20 +268,51 @@ const r2=n=>Math.round(Number(n||0)*100)/100;
 const baht=n=>{ n=r2(n); return "฿"+n.toLocaleString("th-TH",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2}); };
 /* ===== ส่วนลด: แคมเปญสั่งผ่าน LINE + ส่วนลดรายเมนู (ตั้งในหน้า admin → menu.json) ===== */
 let CAMPAIGN={on:false,pct:0};
+let OPTIONS=null, PARTNERS={}, SHOP={closed:false,msg:""};
+const bkk=()=>new Date(Date.now()+7*3600e3).toISOString();           // เวลาไทย
+const inDates=o=>{ const t=bkk().slice(0,10); return (!o.from||t>=o.from)&&(!o.to||t<=o.to); }; // โปรตามช่วงวันที่
+const campPct=()=>CAMPAIGN.on&&inDates(CAMPAIGN)?(+CAMPAIGN.pct||0):0;
+/* ---- กลุ่มตัวเลือก (เมล็ด นม ท็อปปิ้ง ฯลฯ) ---- */
+function legacyOptions(){ return [
+  {id:"bean",name:"เมล็ดกาแฟ",multi:false,req:true,cats:CATS.filter(c=>c.coffee).map(c=>c.id),items:[],not:[],choices:BEANS.map(b=>({name:b.name,note:b.note,add:0}))},
+  {id:"milk",name:"นม",multi:false,req:true,cats:[],items:MENU.filter(i=>i.milk).map(i=>i.id),not:[],choices:MILKS.map(m=>({name:m.name,add:m.add}))},
+  {id:"uji",name:"อัปเกรดมัทฉะ",multi:true,req:false,cats:CATS.filter(c=>c.matcha).map(c=>c.id),items:[],not:[],choices:[{name:"เกรดพิธี",note:"Uji Ceremony",add:UJI.add}]},
+  {id:"top",name:"ท็อปปิ้ง",multi:true,req:false,cats:[],items:HONEY.items.slice(),not:[],choices:[{name:HONEY.name,add:HONEY.add}]}]; }
+const allGroups=()=>OPTIONS||legacyOptions();
+const groupsOf=i=>allGroups().filter(g=>((g.cats||[]).includes(i.cat)||(g.items||[]).includes(i.id))&&!(g.not||[]).includes(i.id)&&(g.choices||[]).length);
+const isMeta=x=>x.startsWith("หวาน ")||x.startsWith("📝 ");
+/* ราคาบวกเพิ่มของตัวเลือกในแก้ว; คืน null ถ้ามีตัวเลือกที่เลิกขาย/หมด */
+function optAdd(it,opts){ const gs=groupsOf(it); let add=0;
+  for(const x of opts||[]){ if(isMeta(x)) continue; let hit=null; gs.forEach(g=>g.choices.forEach(c=>{ if(c.name===x&&!hit) hit=c; }));
+    if(!hit||hit.off) return null; add+=Math.max(0,+hit.add||0); }
+  return add; }
+/* ---- ร้านปิดรับออเดอร์ชั่วคราว / นอกเวลา ---- */
+function shopBlock(){
+  if(SHOP.closed) return (SHOP.msg||"").trim()||"ขออภัยครับ ตอนนี้ร้านปิดรับออเดอร์ชั่วคราว";
+  const h=SHOP.hours; if(h&&h.on&&h.open&&h.close){ const t=bkk().slice(11,16); if(t<h.open||t>=h.close) return `ตอนนี้อยู่นอกเวลารับออเดอร์ครับ (รับออเดอร์ ${h.open}–${h.close} น.)`; }
+  return ""; }
 function normItem(i){ // แปลงราคาโปรแบบเดิม (price=ราคาโปร, was=ราคาปกติ) เป็นส่วนลดรายเมนู
   if(!i.disc && i.was>i.price){ i.disc={t:"baht",v:i.was-i.price}; i.price=i.was; }
   delete i.was; return i; }
-function itemOff(i){ const d=i.disc; if(!d||!(d.v>0)) return 0;
+function itemOff(i){ const d=i.disc; if(!d||!(d.v>0)||!inDates(d)) return 0;
   const v=d.t==="pct"?Math.round(i.price*Math.min(d.v,100)/100):Math.round(d.v); return Math.max(0,Math.min(v,i.price)); }
 const nowPrice=i=>i.price-itemOff(i);
 const rateOn=i=>!(itemOff(i)>0 && !i.stack); // เมนูที่มีส่วนลดของตัวเอง ไม่ลดเพิ่ม เว้นแต่ติ๊ก "ลดเพิ่ม"
-function ratePct(){ const p=MODES[mode].partner; return Math.max(p?CONFIG.discount*100:0, CAMPAIGN.on?(+CAMPAIGN.pct||0):0); }
+function ratePct(){ const p=MODES[mode].partner; return Math.max(p?p.pct:0, campPct()); }
 function discLabel(){ const p=MODES[mode].partner, pc=ratePct();
-  return (p&&CONFIG.discount*100>=pc?`ส่วนลด ${p.label} `:"ส่วนลดสั่งผ่าน LINE ")+pc+"%"; }
+  return (p&&p.pct>=pc?`ส่วนลด ${p.label} `:"ส่วนลดสั่งผ่าน LINE ")+pc+"%"; }
 const params=new URLSearchParams(location.search);
 let mode=MODES[params.get("mode")]?params.get("mode"):(MODES[location.hash.slice(1)]?location.hash.slice(1):"menu");
-let cat="all", cart=[], info={}, method="delivery", liffReady=false, freeSw=null, freeBean=0;
-const freeOpts=()=>["หวาน "+freeSw, BEANS[freeBean].name];
+let cat="all", cart=[], info={}, method="delivery", liffReady=false, freeSw=null, freeSel={};
+Object.values(MODES).forEach(m=>{ if(m.partner) Object.assign(m.partner,{pct:CONFIG.discount*100,freeAt:CONFIG.freeAt,freeItem:"americano"}); }); // ค่าเริ่มต้น (ทับด้วยค่าจากหน้า admin)
+/* ของแถมพาร์ทเนอร์: เลือกเมนูที่แถมได้ในหน้า admin */
+const freeItem=()=>{ const p=MODES[mode].partner; return p?MENU.find(x=>x.id===p.freeItem&&!x.hidden)||null:null; };
+const freeName=()=>{ const it=freeItem(); return it?it.name:CONFIG.freeItem.replace(/ \(แถมฟรี\)$/,""); };
+const freeLabel=()=>freeName()+" (แถมฟรี)";
+const freeNeedSw=()=>{ const it=freeItem(); return !it||!catOf(it.cat).nosweet; };
+const freeGroups=()=>{ const it=freeItem(); return it?groupsOf(it).filter(g=>!g.multi&&g.req).map(g=>({...g,choices:g.choices.filter(c=>!c.off&&!(c.add>0))})).filter(g=>g.choices.length):[]; };
+const freeReady=()=>!freeNeedSw()||!!freeSw;
+const freeOpts=()=>[...(freeNeedSw()&&freeSw?["หวาน "+freeSw]:[]), ...freeGroups().map(g=>g.choices[Math.min(freeSel[g.id]||0,g.choices.length-1)].name)];
 
 document.addEventListener("error",e=>{ const im=e.target; if(im&&im.tagName==="IMG"&&!im.dataset.raw){ const m=(im.getAttribute("src")||"").match(/images\/([^?#/]+)$/); if(m){ im.dataset.raw=1; im.src="https://raw.githubusercontent.com/ridecafe2026-ca/ride-order/main/images/"+m[1]; } } },true);
 function imgUrl(item){ return item.image ? new URL(/^https?:/.test(item.image)?item.image:"images/"+item.image, location.href).href : ""; }
@@ -289,18 +322,19 @@ function catOf(id){return CATS.find(c=>c.id===id)||{id,name:"",tint:"#8A93B8"}}
 /* ---- จำตะกร้าไว้ในเครื่อง ถ้าลูกค้าปิดหน้าสั่งโดยไม่ได้ตั้งใจ ---- */
 let loadedMode=null;
 const cartKey=()=>"rideCart:"+mode;
-function saveCart(){ try{ if(loadedMode!==mode) return; localStorage.setItem(cartKey(),JSON.stringify({t:Date.now(),cart,info,method,freeSw,freeBean})); }catch(e){} }
+function saveCart(){ try{ if(loadedMode!==mode) return; localStorage.setItem(cartKey(),JSON.stringify({t:Date.now(),cart,info,method,freeSw,freeSel})); }catch(e){} }
 function clearCart(){ try{ localStorage.removeItem(cartKey()); }catch(e){} }
 function loadCart(){
   loadedMode=mode;
   try{ const d=JSON.parse(localStorage.getItem(cartKey())||"null");
-    if(d&&Date.now()-d.t<24*3600e3&&Array.isArray(d.cart)){ cart=d.cart; info=d.info||{}; method=d.method||"delivery"; freeSw=SWEET.includes(d.freeSw)?d.freeSw:null; freeBean=d.freeBean||0; }
-    else { cart=[]; info={}; freeSw=null; freeBean=0; }
+    if(d&&Date.now()-d.t<24*3600e3&&Array.isArray(d.cart)){ cart=d.cart; info=d.info||{}; method=d.method||"delivery"; freeSw=SWEET.includes(d.freeSw)?d.freeSw:null; freeSel=d.freeSel&&typeof d.freeSel==="object"?d.freeSel:{}; }
+    else { cart=[]; info={}; freeSw=null; freeSel={}; }
   }catch(e){}
 }
 function repriceCart(){
   cart=cart.filter(l=>{ const it=MENU.find(x=>x.id===l.id); if(!it||it.hidden||it.soldout) return false;
-    const add=MILKS.reduce((a,m)=>a+(l.opts.includes(m.name)?m.add:0),0)+(l.opts.includes("เกรดพิธี")?UJI.add:0)+(l.opts.includes(HONEY.name)?HONEY.add:0);
+    const add=optAdd(it,l.opts); if(add===null) return false;   // ตัวเลือกที่เลือกไว้ถูกยกเลิก/หมด → เอาออกจากตะกร้า
+    if(!SWEET.length||catOf(it.cat).nosweet){ l.opts=l.opts.filter(x=>!x.startsWith("หวาน ")); }
     l.name=it.name; l.price=nowPrice(it)+add; l.rb=rateOn(it)?it.price+add:0; return true; });
 }
 function render(){
@@ -309,14 +343,16 @@ function render(){
   if(loadedMode!==mode) loadCart();
   repriceCart(); saveCart();
   const m=MODES[mode];
+  if(freeSw&&!SWEET.includes(freeSw)) freeSw=null;
   $("#title").textContent=m.title;
+  const sb=shopBlock(); $("#closed").hidden=!sb; $("#closed").textContent=sb?"⏸ "+sb:"";
   const perk=$("#perk");
   if(m.partner){
     const p=m.partner;
     perk.hidden=false; perk.dataset.p=p.key;
     perk.innerHTML=`<span class="tag">${p.label.toUpperCase()}</span>
-      <span>ลด ${ratePct()}% ทุกแก้ว · ส่งฟรีถึงที่ตั้งแต่ ${p.minDelivery} แก้วขึ้นไป</span>
-      <span>ครบ ${CONFIG.freeAt} แก้วต่อบิล รับอเมริกาโน่ฟรี 1 แก้ว</span>
+      <span>${ratePct()?`ลด ${ratePct()}% ทุกแก้ว · `:""}ส่งฟรีถึงที่ตั้งแต่ ${p.minDelivery} แก้วขึ้นไป</span>
+      ${p.freeAt>0?`<span>ครบ ${p.freeAt} แก้วต่อบิล รับ${freeName()}ฟรี 1 แก้ว</span>`:""}
       ${CONFIG.howto[mode]?`<button class="howbtn" id="howBtn">▶ ดูวิดีโอวิธีสั่ง</button>`:""}`;
     if($("#howBtn")) $("#howBtn").onclick=()=>showHowto(mode);
   } else if(m.pickup){
@@ -433,7 +469,7 @@ function splitHtml(lines, disc, free){
   const cups=cupSplit(lines,disc);
   return `<div class="split"><div class="lbl">แยกจ่ายรายแก้ว · สำหรับหารกับเพื่อน</div>
     ${cups.map((c,k)=>`<div class="sr"><span class="sn">${k+1}. ${c.name}<small>${c.opts.join(" · ")}</small></span><span class="sc">${baht(c.price)} <em>−${baht(c.disc)}</em></span><b>${baht(c.net)}</b></div>`).join("")}
-    ${free?`<div class="sr fr"><span class="sn">${cups.length+1}. ${CONFIG.freeItem}<small>${free.join(" · ")}</small></span><span class="sc"></span><b>฿0</b></div>`:""}
+    ${free?`<div class="sr fr"><span class="sn">${cups.length+1}. ${freeLabel()}<small>${free.join(" · ")}</small></span><span class="sc"></span><b>฿0</b></div>`:""}
   </div>`;
 }
 function totals(){
@@ -442,7 +478,7 @@ function totals(){
   const sub=cart.reduce((a,l)=>a+l.qty*l.price,0);
   const base=cart.reduce((a,l)=>a+l.qty*(l.rb??l.price),0); // ฐานคิด % = ราคาปกติของเมนูที่ร่วมแคมเปญ
   const disc=Math.min(sub,Math.round(base*ratePct()/100)); // ปัดเป็นบาทเต็ม
-  const free=p&&cups>=CONFIG.freeAt;
+  const free=!!(p&&p.freeAt>0&&cups>=p.freeAt);
   return {cups,sub,disc,free,total:r2(sub-disc)};
 }
 function renderBar(){
@@ -456,50 +492,47 @@ function closeSheet(){ $("#sheet").hidden=true; $("#scrim").hidden=true; }
 
 function pickSheet(id, editIdx){
   const i=MENU.find(x=>x.id===id), c=catOf(i.cat);
-  let sw=null, bean=c.coffee?0:null, milk=i.milk?0:null, uji=false, honey=false, q=1, note="";
-  const canHoney=HONEY.items.includes(i.id);
+  const needSw=!c.nosweet&&SWEET.length>0, gs=groupsOf(i);
+  let sw=null, q=1, note="";
+  /* sel[กลุ่ม] = เลขตัวเลือก (เลือกได้อย่างเดียว) หรือ Set ของเลข (เลือกได้หลายอย่าง) */
+  const sel={}; gs.forEach(g=>{ if(g.multi) sel[g.id]=new Set(); else { const k=g.choices.findIndex(x=>!x.off); sel[g.id]=g.req&&k>=0?k:null; } });
   const NP="📝 ", clean=t=>t.replace(/[<>&"'`]/g,"").replace(/\s+/g," ").trim().slice(0,60);
   const editing=Number.isInteger(editIdx) && cart[editIdx];
   if(editing){ const o=cart[editIdx].opts||[];
     const s0=o.find(x=>x.startsWith("หวาน ")); if(s0){ const v=s0.slice(5); sw=SWEET.includes(v)?v:null; }
-    if(bean!==null){ const k=BEANS.findIndex(b=>o.includes(b.name)); if(k>=0) bean=k; }
-    if(milk!==null){ const k=MILKS.findIndex(m=>o.includes(m.name)); if(k>=0) milk=k; }
-    uji=o.includes("เกรดพิธี"); honey=canHoney&&o.includes(HONEY.name); q=cart[editIdx].qty;
+    gs.forEach(g=>g.choices.forEach((x,k)=>{ if(o.includes(x.name)&&!x.off){ if(g.multi) sel[g.id].add(k); else sel[g.id]=k; } }));
+    q=cart[editIdx].qty;
     const n0=o.find(x=>x.startsWith(NP)); if(n0) note=n0.slice(NP.length); }
-  const unit=()=>nowPrice(i)+(milk!==null?MILKS[milk].add:0)+(uji?UJI.add:0)+(honey?HONEY.add:0);
-  const seg=(key,list,sel,label)=>`<div class="seg" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${list.map((x,n)=>`<button data-${key}="${n}" aria-pressed="${n===sel}">${label(x)}</button>`).join("")}</div>`;
+  const picked=()=>{ const out=[]; gs.forEach(g=>g.choices.forEach((x,k)=>{ if(g.multi?sel[g.id].has(k):sel[g.id]===k) out.push(x); })); return out; };
+  const unit=()=>nowPrice(i)+picked().reduce((a,x)=>a+Math.max(0,+x.add||0),0);
+  const miss=()=>!(sw||!needSw)?"เลือกระดับความหวานก่อน":(gs.find(g=>!g.multi&&g.req&&sel[g.id]===null&&g.choices.some(x=>!x.off))||{}).name;
+  const e=t=>String(t??"").replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
   const draw=()=>{
-    const pic=imgUrl(i);
+    const pic=imgUrl(i), ms=miss();
     openSheet(`<div><h2>${i.name}</h2><div class="g2">${i.en||""} · ${nowPrice(i)<i.price?`<s class="was">${baht(i.price)}</s> <b class="now">${baht(nowPrice(i))}</b> <span class="saletag">ราคาพิเศษ</span>`:baht(i.price)}</div></div>
     ${pic?`<img class="hero" src="${pic}" alt="">`:""}
-    ${i.desc?`<p class="desc">${String(i.desc).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}</p>`:""}
-    ${c.nosweet?"":`<div><div class="lbl">ระดับความหวาน <span class="req">ต้องเลือก</span></div>${seg("sw",SWEET,SWEET.indexOf(sw),x=>x).replace("repeat(6,","repeat(3,")}</div>`}
-    ${bean!==null?`<div><div class="lbl">เมล็ดกาแฟ</div>${seg("bean",BEANS,bean,x=>`${x.name}<small>${x.note}</small>`)}</div>`:""}
-    ${milk!==null?`<div><div class="lbl">นม</div>${seg("milk",MILKS,milk,x=>`${x.name}${x.add?`<small>+${baht(x.add)}</small>`:""}`)}</div>`:""}
-    ${c.matcha?`<div><div class="lbl">อัปเกรดมัทฉะ</div><div class="seg" style="grid-template-columns:1fr"><button data-uji="1" aria-pressed="${uji}">${UJI.name} +${baht(UJI.add)}</button></div></div>`:""}
-    ${canHoney?`<div><div class="lbl">ท็อปปิ้ง (ไม่บังคับ)</div><div class="seg" style="grid-template-columns:1fr"><button data-honey="1" aria-pressed="${honey}">🍯 ${HONEY.name} +${baht(HONEY.add)}</button></div></div>`:""}
+    ${i.desc?`<p class="desc">${e(i.desc)}</p>`:""}
+    ${needSw?`<div><div class="lbl">ระดับความหวาน <span class="req">ต้องเลือก</span></div><div class="seg" style="grid-template-columns:repeat(${Math.min(3,SWEET.length)},minmax(0,1fr))">${SWEET.map((x,n)=>`<button data-sw="${n}" aria-pressed="${x===sw}">${e(x)}</button>`).join("")}</div></div>`:""}
+    ${gs.map((g,gi)=>`<div><div class="lbl">${e(g.name)}${g.multi||!g.req?" (ไม่บังคับ)":""}</div><div class="seg" style="grid-template-columns:repeat(${Math.min(3,g.choices.length)},minmax(0,1fr))">${g.choices.map((x,k)=>`<button data-g="${gi}" data-k="${k}" aria-pressed="${g.multi?sel[g.id].has(k):sel[g.id]===k}" ${x.off?"disabled":""}>${e(x.name)}${x.note?`<small>${e(x.note)}</small>`:""}${x.off?`<small>หมดชั่วคราว</small>`:x.add>0?`<small>+${baht(x.add)}</small>`:""}</button>`).join("")}</div></div>`).join("")}
     <label for="i-note"><div class="lbl">หมายเหตุแก้วนี้ (ถ้ามี)</div><textarea id="i-note" rows="2" maxlength="60" placeholder="เช่น น้ำแข็งน้อย, แยกน้ำแข็ง, ไม่ใส่หลอด">${note.replace(/[<>&"]/g,"")}</textarea></label>
     <div><div class="lbl">จำนวน</div><div class="qty"><button data-q="-1" aria-label="ลด">−</button><output>${q}</output><button data-q="1" aria-label="เพิ่ม">+</button></div></div>
-    <button class="primary" id="addBtn" ${sw||c.nosweet?"":"disabled"}>${sw||c.nosweet?`${editing?"บันทึกการแก้ไข":"ใส่ตะกร้า"} · ${baht(unit()*q)}`:"เลือกระดับความหวานก่อน"}</button>
+    <button class="primary" id="addBtn" ${ms?"disabled":""}>${ms?(ms==="เลือกระดับความหวานก่อน"?ms:`เลือก${e(ms)}ก่อน`):`${editing?"บันทึกการแก้ไข":"ใส่ตะกร้า"} · ${baht(unit()*q)}`}</button>
     ${editing?`<button class="primary" id="backBtn" style="background:transparent;border:1px solid var(--line)">ยกเลิก กลับไปตะกร้า</button>`:""}`);
   };
   draw();
-  $("#sheetIn").oninput=e=>{ if(e.target.id==="i-note") note=e.target.value; };
-  $("#sheetIn").onclick=e=>{
-    const b=e.target.closest("button"); if(!b) return;
+  $("#sheetIn").oninput=ev=>{ if(ev.target.id==="i-note") note=ev.target.value; };
+  $("#sheetIn").onclick=ev=>{
+    const b=ev.target.closest("button"); if(!b) return;
     if(b.dataset.sw){sw=SWEET[+b.dataset.sw];draw();}
-    else if(b.dataset.bean){bean=+b.dataset.bean;draw();}
-    else if(b.dataset.milk){milk=+b.dataset.milk;draw();}
-    else if(b.dataset.uji){uji=!uji;draw();}
-    else if(b.dataset.honey){honey=!honey;draw();}
+    else if(b.dataset.g){ const g=gs[+b.dataset.g], k=+b.dataset.k; if(!g||!g.choices[k]||g.choices[k].off) return;
+      if(g.multi){ sel[g.id].has(k)?sel[g.id].delete(k):sel[g.id].add(k); }
+      else sel[g.id]=(sel[g.id]===k&&!g.req)?null:k;
+      draw(); }
     else if(b.dataset.q){q=Math.max(1,q+ +b.dataset.q);draw();}
     else if(b.id==="backBtn"){ cartSheet(); }
-    else if(b.id==="addBtn" && (sw||c.nosweet)){
-      const opts=sw?["หวาน "+sw]:[];
-      if(bean!==null) opts.push(BEANS[bean].name);
-      if(milk!==null) opts.push(MILKS[milk].name);
-      if(uji) opts.push("เกรดพิธี");
-      if(honey) opts.push(HONEY.name);
+    else if(b.id==="addBtn" && !miss()){
+      const opts=sw&&needSw?["หวาน "+sw]:[];
+      picked().forEach(x=>opts.push(x.name));
       const nt=clean(note); if(nt) opts.push(NP+nt);
       const key=i.id+"|"+opts.join("|");
       if(editing){
@@ -526,17 +559,17 @@ function cartSheet(){
     <div class="lines">${(()=>{ const nl=netLines(cart,t.disc); return cart.map((l,k)=>`<div class="line"><div class="t">${l.name}<small>${[...l.opts,baht(l.price)].join(" · ")}</small>
         <div class="acts"><button data-edit="${k}">✏️ แก้ไข</button><button class="del" data-del="${k}">🗑 ลบ</button></div></div>
       <div class="q"><button data-k="${k}" data-d="-1" aria-label="ลด">−</button>${l.qty}<button data-k="${k}" data-d="1" aria-label="เพิ่ม">+</button></div><div class="p">${nl[k].net<nl[k].gross?`<span class="strike">${baht(nl[k].gross)}</span>`:""}<span class="net">${baht(nl[k].net)}</span></div></div>`).join(""); })()}
-      ${t.free?`<div class="line free"><div class="t">${CONFIG.freeItem}${freeSw?`<small>${freeOpts().join(" · ")}</small>`:""}</div><div class="q">1</div><div class="p">฿0</div></div>`:""}
+      ${t.free?`<div class="line free"><div class="t">${freeLabel()}${freeReady()&&freeOpts().length?`<small>${freeOpts().join(" · ")}</small>`:""}</div><div class="q">1</div><div class="p">฿0</div></div>`:""}
     </div>
-    ${t.free?`<div class="freepick"><div class="lbl">ความหวานอเมริกาโน่แถมฟรี <span class="req">ต้องเลือก</span></div>
-      <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${SWEET.map((x,n)=>`<button data-fsw="${n}" aria-pressed="${x===freeSw}">${x}</button>`).join("")}</div>
-      <div class="lbl" style="margin-top:10px">เมล็ดกาแฟ</div>
-      <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${BEANS.map((x,n)=>`<button data-fbean="${n}" aria-pressed="${n===freeBean}">${x.name}<small>${x.note}</small></button>`).join("")}</div></div>`:""}
-    ${p&&!t.free?`<div class="note">อีก ${CONFIG.freeAt-t.cups} แก้ว รับอเมริกาโน่ฟรี 1 แก้ว</div>`:""}
+    ${t.free&&(freeNeedSw()||freeGroups().length)?`<div class="freepick">${freeNeedSw()?`<div class="lbl">ความหวาน${freeName()}แถมฟรี <span class="req">ต้องเลือก</span></div>
+      <div class="seg" style="grid-template-columns:repeat(${Math.min(3,SWEET.length)},minmax(0,1fr))">${SWEET.map((x,n)=>`<button data-fsw="${n}" aria-pressed="${x===freeSw}">${x}</button>`).join("")}</div>`:""}
+      ${freeGroups().map((g,gi)=>`<div class="lbl" style="margin-top:10px">${g.name}${freeNeedSw()?"":` (${freeName()}แถมฟรี)`}</div>
+      <div class="seg" style="grid-template-columns:repeat(${Math.min(3,g.choices.length)},minmax(0,1fr))">${g.choices.map((x,n)=>`<button data-fg="${gi}" data-fk="${n}" aria-pressed="${n===Math.min(freeSel[g.id]||0,g.choices.length-1)}">${x.name}${x.note?`<small>${x.note}</small>`:""}</button>`).join("")}</div>`).join("")}</div>`:""}
+    ${p&&p.freeAt>0&&!t.free?`<div class="note">อีก ${p.freeAt-t.cups} แก้ว รับ${freeName()}ฟรี 1 แก้ว</div>`:""}
     <div class="sum"><div><span>${t.disc?"รวมก่อนส่วนลด":"รวม"}</span><span>${baht(t.sub)}</span></div>
       ${t.disc?`<div class="free"><span>${discLabel()}</span><span>−${baht(t.disc)}</span></div>`:""}
       <div class="tot"><span>ยอดชำระ</span><span>${baht(t.total)}</span></div></div>
-    ${t.disc?splitHtml(cart,t.disc,t.free&&freeSw?freeOpts():null):""}
+    ${t.disc?splitHtml(cart,t.disc,t.free&&freeReady()?freeOpts():null):""}
     ${p?`<div><div class="lbl">การรับสินค้า</div><div class="radios">
         <button data-method="delivery" aria-pressed="${method==="delivery"}" ${canDeliver?"":"disabled"}>ส่งถึงที่ (ฟรี)</button>
         <button data-method="pickup" aria-pressed="${method==="pickup"}">รับที่ร้าน</button></div></div>
@@ -548,12 +581,13 @@ function cartSheet(){
         ${pk.fields.map(f=>`<label for="f-${f.id}">${f.label}<input id="f-${f.id}" data-f="${f.id}" value="${(info[f.id]||"").replace(/"/g,"&quot;")}" autocomplete="off" maxlength="40"></label>`).join("")}</div></div>`
       :`<div class="note ok">รับที่ร้าน · ทางร้านจะแจ้งในแชตเมื่อเครื่องดื่มพร้อม</div>`}
     <label for="f-note"><div class="lbl">หมายเหตุถึงร้าน (ถ้ามี)</div><textarea id="f-note" data-f="note" rows="2">${info.note||""}</textarea></label>
-    <button class="primary" id="sendBtn" ${missing.length||(t.free&&!freeSw)?"disabled":""}>สั่งเลย · ${baht(t.total)}</button>
-    ${t.free&&!freeSw?`<div class="note">เลือกความหวานอเมริกาโน่แถมฟรีก่อนกดสั่ง</div>`:""}
+    ${shopBlock()?`<div class="note">⏸ ${shopBlock()}</div>`:""}
+    <button class="primary" id="sendBtn" ${missing.length||(t.free&&!freeReady())||shopBlock()?"disabled":""}>สั่งเลย · ${baht(t.total)}</button>
+    ${t.free&&!freeReady()?`<div class="note">เลือกความหวาน${freeName()}แถมฟรีก่อนกดสั่ง</div>`:""}
     ${reqF.length?`<div class="note" id="missNote" ${missing.length?"":"hidden"}>กรอก${reqF.map(f=>f.label).join(" และ ")}ก่อนกดสั่ง</div>`:""}`);
   saveCart();
   $("#sheetIn").oninput=e=>{ if(e.target.dataset.f){ info[e.target.dataset.f]=e.target.value; saveCart();
-      const miss=reqF.some(f=>!(info[f.id]||"").trim()); $("#sendBtn").disabled=miss||(t.free&&!freeSw);
+      const miss=reqF.some(f=>!(info[f.id]||"").trim()); $("#sendBtn").disabled=miss||(t.free&&!freeReady())||!!shopBlock();
       const mn=$("#missNote"); if(mn) mn.hidden=!miss; } };
   $("#sheetIn").onclick=e=>{
     const b=e.target.closest("button"); if(!b) return;
@@ -562,15 +596,15 @@ function cartSheet(){
     else if(b.dataset.edit){ const k=+b.dataset.edit; if(MENU.some(x=>x.id===cart[k].id)) pickSheet(cart[k].id,k); }
     else if(b.dataset.method){method=b.dataset.method; cartSheet();}
     else if(b.dataset.fsw){freeSw=SWEET[+b.dataset.fsw]; cartSheet();}
-    else if(b.dataset.fbean){freeBean=+b.dataset.fbean; cartSheet();}
-    else if(b.id==="sendBtn") send();
+    else if(b.dataset.fg){ const g=freeGroups()[+b.dataset.fg]; if(g){ freeSel[g.id]=+b.dataset.fk; } cartSheet(); }
+    else if(b.id==="sendBtn"){ if(shopBlock()){ cartSheet(); return; } send(); }
   };
 }
 
 function orderData(){
   const m=MODES[mode], p=m.partner, t=totals();
   const no="R"+new Date().toTimeString().slice(0,5).replace(":","")+Math.floor(Math.random()*90+10);
-  return {no,p,pk:m.pickup||null,t,dl:discLabel(),method:p?method:"pickup",info:{...info},lines:cart.map(l=>({...l})),free:t.free?freeOpts():null};
+  return {no,p,pk:m.pickup||null,t,dl:discLabel(),method:p?method:"pickup",info:{...info},lines:cart.map(l=>({...l})),free:t.free?freeOpts():null,freeLabel:freeLabel()};
 }
 function flexOf(o){
   const txt=(text,extra={})=>({type:"text",text:String(text),size:"sm",wrap:true,...extra});
@@ -584,7 +618,7 @@ function flexOf(o){
     c.push(left, txt("x"+l.qty,{flex:1,align:"center"}), right);
     return {type:"box",layout:"horizontal",spacing:"md",contents:c,alignItems:"center"};
   });
-  if(o.free) items.push({type:"box",layout:"vertical",contents:[row(CONFIG.freeItem+" x1","฿0",{color:"#1DB446",weight:"bold"}),txt(o.free.join(" · "),{size:"xs",color:"#888888"})]});
+  if(o.free) items.push({type:"box",layout:"vertical",contents:[row(o.freeLabel+" x1","฿0",{color:"#1DB446",weight:"bold"}),...(o.free.length?[txt(o.free.join(" · "),{size:"xs",color:"#888888"})]:[])]});
   const body=[
     txt("ใบสั่งซื้อ RIDE COFFEE",{weight:"bold",size:"lg"}),
     txt(`#${o.no} · ${o.p?o.p.label:o.pk?"รับหน้าร้าน":"ลูกค้าทั่วไป"}`,{size:"xs",color:"#888888"}),
@@ -599,7 +633,7 @@ function flexOf(o){
       {type:"box",layout:"vertical",spacing:"xs",margin:"sm",contents:[
         ...cupSplit(o.lines,o.t.disc).map((c,k)=>({type:"box",layout:"horizontal",contents:[
           txt(`${k+1}. ${c.name}`,{flex:5,size:"xs"}),txt(`${c.price}−${c.disc}`,{flex:2,size:"xxs",color:"#888888",align:"end"}),txt(baht(c.net),{flex:2,size:"xs",align:"end",weight:"bold"})]})),
-        ...(o.free?[{type:"box",layout:"horizontal",contents:[txt(`${cupSplit(o.lines,0).length+1}. ${CONFIG.freeItem}`,{flex:5,size:"xs",color:"#1DB446"}),txt(" ",{flex:2,size:"xxs"}),txt("฿0",{flex:2,size:"xs",align:"end",weight:"bold",color:"#1DB446"})]}]:[])]}]:[]),
+        ...(o.free?[{type:"box",layout:"horizontal",contents:[txt(`${cupSplit(o.lines,0).length+1}. ${o.freeLabel}`,{flex:5,size:"xs",color:"#1DB446"}),txt(" ",{flex:2,size:"xxs"}),txt("฿0",{flex:2,size:"xs",align:"end",weight:"bold",color:"#1DB446"})]}]:[])]}]:[]),
     {type:"separator",margin:"md"},
     txt(o.method==="delivery"?"🛵 ส่งถึงที่":o.pk?"🚗 รับหน้าร้าน":"🏪 รับที่ร้าน",{weight:"bold",margin:"md"})
   ];
@@ -611,11 +645,11 @@ function flexOf(o){
 function previewBubble(o){
   return `<div class="chat"><div class="bubble"><h3>ใบสั่งซื้อ RIDE COFFEE</h3><div class="g">#${o.no} · ${o.p?o.p.label:o.pk?"รับหน้าร้าน":"ลูกค้าทั่วไป"}</div><hr>
     ${(()=>{ const nl=netLines(o.lines,o.t.disc||0); return o.lines.map((l,k)=>`<div class="r"><span><b>${l.name}</b><br><span class="g">${l.opts.join(" · ")}</span></span><span>x${l.qty}</span><span style="text-align:right">${baht(nl[k].net)}</span></div>`).join(""); })()}
-    ${o.free?`<div class="r" style="color:#1DB446"><span><b>${CONFIG.freeItem}</b><br><span class="g">${o.free.join(" · ")}</span></span><span>x1</span><span>฿0</span></div>`:""}<hr>
+    ${o.free?`<div class="r" style="color:#1DB446"><span><b>${o.freeLabel}</b><br><span class="g">${o.free.join(" · ")}</span></span><span>x1</span><span>฿0</span></div>`:""}<hr>
     <div class="r"><span>${o.t.disc?"รวมก่อนส่วนลด":"รวม"} ${o.t.cups} แก้ว</span><span>${baht(o.t.sub)}</span></div>
     ${o.t.disc?`<div class="r" style="color:#1DB446"><span>${o.dl} (หักในแต่ละแก้วแล้ว)</span><span>−${baht(o.t.disc)}</span></div>`:""}
     <div class="r"><b>ยอดชำระ</b><b>${baht(o.t.total)}</b></div><hr>
-    ${o.t.disc?`<b>แยกจ่ายรายแก้ว</b>${cupSplit(o.lines,o.t.disc).map((c,k)=>`<div class="r" style="font-size:12px"><span>${k+1}. ${c.name}</span><span style="color:#888">${c.price}−${r2(c.disc)}</span><b>${baht(c.net)}</b></div>`).join("")}${o.free?`<div class="r" style="font-size:12px;color:#1DB446"><span>${cupSplit(o.lines,0).length+1}. ${CONFIG.freeItem}</span><b>฿0</b></div>`:""}<hr>`:""}
+    ${o.t.disc?`<b>แยกจ่ายรายแก้ว</b>${cupSplit(o.lines,o.t.disc).map((c,k)=>`<div class="r" style="font-size:12px"><span>${k+1}. ${c.name}</span><span style="color:#888">${c.price}−${r2(c.disc)}</span><b>${baht(c.net)}</b></div>`).join("")}${o.free?`<div class="r" style="font-size:12px;color:#1DB446"><span>${cupSplit(o.lines,0).length+1}. ${o.freeLabel}</span><b>฿0</b></div>`:""}<hr>`:""}
     <b>${o.method==="delivery"?"🛵 ส่งถึงที่":o.pk?"🚗 รับหน้าร้าน":"🏪 รับที่ร้าน"}</b>
     ${o.p?o.p.fields.map(f=>`<div>${f.label}: ${o.info[f.id]||"-"}</div>`).join(""):""}
     ${o.pk?o.pk.fields.filter(f=>(o.info[f.id]||"").trim()).map(f=>`<div>${f.label.replace(/ \(ถ้ามี\)/,"")}: ${o.info[f.id].replace(/[<>&]/g,"")}</div>`).join(""):""}
@@ -645,14 +679,14 @@ async function send(){
   openSheet(`<h2>ตัวอย่างข้อความที่จะส่งเข้าแชต</h2>
     <div class="note">เปิดนอกแอป LINE จึงยังไม่ได้ส่งจริง เมื่อลูกค้ากดจากริชเมนูในไลน์ การ์ดนี้จะเข้าแชตร้านทันที</div>
     ${previewBubble(o)}<button class="primary" id="resetBtn">เริ่มสั่งใหม่</button>`);
-  $("#sheetIn").onclick=e=>{ if(e.target.id==="resetBtn"){cart=[];info={};method="delivery";freeSw=null;freeBean=0;clearCart();closeSheet();render();} };
+  $("#sheetIn").onclick=e=>{ if(e.target.id==="resetBtn"){cart=[];info={};method="delivery";freeSw=null;freeSel={};clearCart();closeSheet();render();} };
 }
 
 document.addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b) return;
   if(b.dataset.add) pickSheet(b.dataset.add);
   else if(b.dataset.c){cat=b.dataset.c;render();}
-  else if(b.dataset.m){mode=b.dataset.m;cat="all";cart=[];info={};method="delivery";freeSw=null;freeBean=0;render();}
+  else if(b.dataset.m){mode=b.dataset.m;cat="all";cart=[];info={};method="delivery";freeSw=null;freeSel={};render();}
   else if(b.id==="openCart") cartSheet();
 });
 $("#scrim").onclick=closeSheet;
@@ -664,7 +698,17 @@ async function loadMenu(){
     const d=await r.json();
     if(Array.isArray(d.cats)&&d.cats.length) CATS=d.cats.map((c,k)=>({...c,tint:c.tint||["#C8935A","#7DB46C","#C97A6A","#E59A3B","#8A7BD8","#4FA7C8"][k%6]}));
     if(Array.isArray(d.items)&&d.items.length) MENU=d.items;
-    if(d.campaign) CAMPAIGN={on:!!d.campaign.on,pct:Math.max(0,Math.min(50,+d.campaign.pct||0))};
+    if(d.campaign) CAMPAIGN={on:!!d.campaign.on,pct:Math.max(0,Math.min(50,+d.campaign.pct||0)),from:d.campaign.from||"",to:d.campaign.to||""};
+    if(Array.isArray(d.sweet)) SWEET=d.sweet.map(x=>String(x).trim()).filter(Boolean);
+    if(Array.isArray(d.options)) OPTIONS=d.options.filter(g=>g&&g.id&&Array.isArray(g.choices));
+    if(d.shop&&typeof d.shop==="object") SHOP=d.shop;
+    if(d.partners&&typeof d.partners==="object"){ PARTNERS=d.partners;
+      Object.values(MODES).forEach(m=>{ const p=m.partner, c=p&&PARTNERS[p.key]; if(!c) return;
+        if(typeof c.label==="string"&&c.label.trim()){ p.label=c.label.trim(); m.title="สิทธิพิเศษ"+p.label; }
+        if(c.pct>=0) p.pct=Math.max(0,Math.min(50,+c.pct||0));
+        if(c.freeAt>=0) p.freeAt=Math.max(0,Math.round(+c.freeAt||0));
+        if(c.minDelivery>=1) p.minDelivery=Math.max(1,Math.round(+c.minDelivery));
+        if(c.freeItem) p.freeItem=String(c.freeItem); }); }
   }catch(e){}
 }
 function boot(){
