@@ -227,10 +227,13 @@ async function loadOrders(quiet){
 }
 const ACTIVE=["pending","slip","paid","ready"];
 function counts(){ const c={active:0,pending:0,slip:0,paid:0,ready:0,done:0,cancelled:0,all:orders.length}; orders.forEach(o=>{c[o.status]=(c[o.status]||0)+1; if(ACTIVE.includes(o.status)) c.active++;}); return c; }
+/* ของแถมพาร์ทเนอร์: ถ้าไม่ใช่อเมริกาโน่ หลังบ้านจะใส่ชื่อเมนูไว้ในรายการแรก ขึ้นต้นด้วย 🎁 */
+const freeName=f=>{ const x=(f||[]).find(v=>String(v).startsWith("🎁")); return x?String(x).slice(2):"อเมริกาโน่"; };
+const freeOpts=f=>(f||[]).filter(v=>!String(v).startsWith("🎁"));
 function daySum(){
   const SOLD=["paid","ready","done"], sold=orders.filter(o=>SOLD.includes(o.status)), unpaid=orders.filter(o=>o.status==="pending"||o.status==="slip");
   const cups=sold.reduce((a,o)=>a+(o.cups||0),0), free=sold.filter(o=>o.free).length, rev=sold.reduce((a,o)=>a+(o.total||0),0), disc=sold.reduce((a,o)=>a+(o.discount||0),0);
-  const items={}; sold.forEach(o=>(o.lines||[]).forEach(l=>{items[l.name]=(items[l.name]||0)+l.qty;})); if(free) items["อเมริกาโน่ (แถม)"]=(items["อเมริกาโน่ (แถม)"]||0)+free;
+  const items={}; sold.forEach(o=>(o.lines||[]).forEach(l=>{items[l.name]=(items[l.name]||0)+l.qty;})); sold.filter(o=>o.free).forEach(o=>{ const k=freeName(o.free)+" (แถม)"; items[k]=(items[k]||0)+1; });
   const top=Object.entries(items).sort((a,b)=>b[1]-a[1]);
   const grp={}; sold.forEach(o=>{const k=MODE[o.mode]||o.mode; grp[k]=grp[k]||{n:0,r:0}; grp[k].n+=o.cups||0; grp[k].r+=o.total||0;});
   const d=$("#day").value, isToday=d===bkkToday(), lbl=isToday?"วันนี้":new Date(d+"T00:00:00+07:00").toLocaleDateString("th-TH",{day:"numeric",month:"short"});
@@ -275,7 +278,7 @@ function card(o,isNew){
     ${o.arrived_at&&["paid","ready"].includes(o.status)?`<div class="arrived">🚗 ลูกค้ามาถึงหน้าร้านแล้ว · ${new Date(o.arrived_at).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"})} น.${o.info&&o.info.car?`<br><b>${esc(o.info.car)}</b>`:""}</div>`:o.status==="ready"?`<div class="sub">ส่งปุ่ม "มาถึงแล้ว" ให้ลูกค้าแล้ว · รอลูกค้ามาถึง</div>`:""}
     ${info?`<div class="deliver">${o.method==="delivery"?"ส่งที่: ":o.mode==="pickup"?"ผู้รับ: ":"ข้อมูลสิทธิ์: "}<b>${esc(info)}</b></div>`:""}
     <ul class="items">${o.lines.map(l=>`<li><span>${esc(l.name)} x${l.qty}<small>${esc((l.opts||[]).join(" · "))}</small></span><span>${baht(l.unit*l.qty)}</span></li>`).join("")}
-      ${o.free?`<li class="free"><span>อเมริกาโน่ แถมฟรี x1<small>${esc(o.free.join(" · "))}</small></span><span>฿0</span></li>`:""}
+      ${o.free?`<li class="free"><span>${esc(freeName(o.free))} แถมฟรี x1<small>${esc(freeOpts(o.free).join(" · "))}</small></span><span>฿0</span></li>`:""}
       ${o.discount?`<li><span>ส่วนลด</span><span>−${baht(o.discount)}</span></li>`:""}</ul>
     ${o.note?`<div class="deliver">📝 ${esc(o.note)}</div>`:""}
     ${o.has_slip?`<img class="slipimg" data-slip="${o.no}" alt="สลิปออเดอร์ ${esc(o.no)}">`:(o.status==="pending"?`<div class="sub">ยังไม่ได้รับสลิป</div>`:"")}
