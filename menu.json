@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-11T07:57:09.415Z",
+ "updated": "2026-12-11T07:59:19.637Z",
  "shop": {
   "closed": false,
   "msg": "",
@@ -63,23 +63,23 @@
     },
     {
      "name": "Special Blend",
-     "add": 10,
-     "note": "พลัม/ช็อก/คาราเมล คั่วกลาง"
+     "note": "พลัม/ช็อก/คาราเมล คั่วกลาง",
+     "add": 10
     },
     {
      "name": "Colombia Blueberry Gummy",
-     "add": 15,
-     "note": "คั่วอ่อนค่อนกลาง"
+     "note": "คั่วอ่อนค่อนกลาง",
+     "add": 15
     },
     {
-     "name": "View Point คั่วอ่อนค่อนกลาง",
-     "add": 20,
-     "note": "Ethiopia คั่วอ่อน"
+     "name": "View Point",
+     "note": "Ethiopia คั่วอ่อน",
+     "add": 20
     },
     {
      "name": "Ultra Sweet",
-     "add": 20,
-     "note": "Rum/บัตเตอร์/คาราเมล คั่วกลาง"
+     "note": "Rum/บัตเตอร์/คาราเมล คั่วกลาง",
+     "add": 20
     }
    ]
   },
