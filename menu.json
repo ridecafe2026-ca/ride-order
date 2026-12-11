@@ -1,33 +1,188 @@
 {
- "updated": "2026-12-10T02:18:06.861Z",
+ "updated": "2026-12-11T07:57:09.415Z",
+ "shop": {
+  "closed": false,
+  "msg": "",
+  "hours": {
+   "on": false,
+   "open": "07:15",
+   "close": "16:00"
+  }
+ },
  "campaign": {
   "on": true,
   "pct": 10
  },
+ "partners": {
+  "gsb": {
+   "label": "พนักงานออมสิน สาขาบงคำ",
+   "pct": 10,
+   "freeAt": 5,
+   "freeItem": "americano",
+   "minDelivery": 1
+  },
+  "supalai": {
+   "label": "เพื่อนบ้านศุภาลัย",
+   "pct": 10,
+   "freeAt": 5,
+   "freeItem": "americano",
+   "minDelivery": 1
+  }
+ },
+ "sweet": [
+  "125%",
+  "100%",
+  "75%",
+  "50%",
+  "25%",
+  "0%"
+ ],
+ "options": [
+  {
+   "id": "bean",
+   "name": "เมล็ดกาแฟ",
+   "multi": false,
+   "req": true,
+   "cats": [
+    "black",
+    "white",
+    "mocktail"
+   ],
+   "items": [],
+   "not": [],
+   "choices": [
+    {
+     "name": "Long Drive",
+     "note": "ไทย+โรบัสต้า คั่วเข้มมมม",
+     "add": 0
+    },
+    {
+     "name": "On The Road",
+     "note": "คั่วกลางค่อนเข้ม",
+     "add": 0
+    },
+    {
+     "name": "Special Blend",
+     "add": 10,
+     "note": "พลัม/ช็อก/คาราเมล คั่วกลาง"
+    },
+    {
+     "name": "Colombia Blueberry Gummy",
+     "add": 15,
+     "note": "คั่วอ่อนค่อนกลาง"
+    },
+    {
+     "name": "View Point คั่วอ่อนค่อนกลาง",
+     "add": 20,
+     "note": "Ethiopia คั่วอ่อน"
+    },
+    {
+     "name": "Ultra Sweet",
+     "add": 20,
+     "note": "Rum/บัตเตอร์/คาราเมล คั่วกลาง"
+    }
+   ]
+  },
+  {
+   "id": "milk",
+   "name": "นม",
+   "multi": false,
+   "req": true,
+   "cats": [],
+   "items": [
+    "latte",
+    "mocha",
+    "es-yen",
+    "cappuccino",
+    "matcha-latte",
+    "coconut-cloud-matcha",
+    "earl-grey-matcha",
+    "chocolate-no3",
+    "thai-tea",
+    "mmwooq3yr"
+   ],
+   "not": [],
+   "choices": [
+    {
+     "name": "นมวัว",
+     "add": 0
+    },
+    {
+     "name": "นมโอ๊ต",
+     "add": 0
+    },
+    {
+     "name": "Lactose-Free",
+     "add": 5
+    }
+   ]
+  },
+  {
+   "id": "uji",
+   "name": "อัปเกรดมัทฉะ",
+   "multi": true,
+   "req": false,
+   "cats": [
+    "matcha"
+   ],
+   "items": [],
+   "not": [],
+   "choices": [
+    {
+     "name": "เกรดพิธี",
+     "note": "Uji Ceremony",
+     "add": 30
+    }
+   ]
+  },
+  {
+   "id": "top",
+   "name": "ท็อปปิ้ง",
+   "multi": true,
+   "req": false,
+   "cats": [],
+   "items": [
+    "americano"
+   ],
+   "not": [],
+   "choices": [
+    {
+     "name": "น้ำผึ้ง",
+     "add": 5
+    }
+   ]
+  }
+ ],
  "cats": [
   {
    "id": "black",
    "name": "BLACK COFFEE",
-   "coffee": true
+   "coffee": true,
+   "matcha": false
   },
   {
    "id": "white",
    "name": "WHITE COFFEE",
-   "coffee": true
+   "coffee": true,
+   "matcha": false
   },
   {
    "id": "mocktail",
    "name": "MOCKTAIL COFFEE",
-   "coffee": true
+   "coffee": true,
+   "matcha": false
   },
   {
    "id": "matcha",
    "name": "MATCHA",
-   "matcha": true
+   "matcha": true,
+   "coffee": false
   },
   {
    "id": "noncoffee",
-   "name": "NON-COFFEE"
+   "name": "NON-COFFEE",
+   "coffee": false,
+   "matcha": false
   }
  ],
  "items": [
