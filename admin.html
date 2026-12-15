@@ -14,7 +14,7 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--fg)}
+html,body{margin:0;background:var(--bg);color:var(--fg);overscroll-behavior-y:contain}
 body{font-family:var(--body);font-size:16px;line-height:1.5;padding:env(safe-area-inset-top,0) max(12px,env(safe-area-inset-right,0px)) 140px max(12px,env(safe-area-inset-left,0px))}
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -55,7 +55,7 @@ input[type=text],input[type=number],input[type=password],select,textarea{width:1
 .status{font-size:14px;text-align:center;color:var(--muted)}
 .status.ok{color:var(--ok)}.status.bad{color:var(--bad)}
 .scrim{position:fixed;inset:0;background:rgba(3,6,20,.65);z-index:10}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-height:92%;overflow:auto;z-index:11;background:var(--surface);border-radius:18px 18px 0 0;padding:16px max(14px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:92%;overflow:auto;overscroll-behavior:contain;z-index:11;background:var(--surface);border-radius:18px 18px 0 0;padding:16px max(14px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
 .sheet .in{max-width:620px;margin:0 auto;display:grid;gap:14px}
 .sheet h2{font-family:var(--display);margin:0;font-size:22px}
 label.f{display:grid;gap:6px;font-size:14px;color:var(--muted)}
@@ -157,7 +157,11 @@ function pruneOptions(){ const ids=new Set(items.map(i=>i.id)), cs=new Set(CATS.
   OPTIONS.forEach(g=>{ g.cats=g.cats.filter(c=>cs.has(c)); g.items=g.items.filter(i=>ids.has(i)); g.not=g.not.filter(i=>ids.has(i)); }); }
 
 function setStatus(t,cls=""){ const s=$("#status"); s.textContent=t; s.className="status "+cls; }
-function markDirty(id){ dirty.add(id); $("#publish").disabled=false; $("#publish").textContent=`บันทึกและเผยแพร่ (${dirty.size} รายการ)`; setStatus("ยังไม่ได้บันทึก"); }
+const DRAFT_KEY="rideMenuDraft";
+function stateNow(){ return {shop:SHOP,campaign:CAMPAIGN,partners:PARTNERS,sweet:SWEET,options:OPTIONS,cats:CATS,items}; }
+function saveDraft(){ setTimeout(()=>{ try{ if(dirty.size) localStorage.setItem(DRAFT_KEY,JSON.stringify({sha,dirty:[...dirty],at:Date.now(),data:stateNow()})); }catch(e){} },0); }
+function clearDraft(){ try{ localStorage.removeItem(DRAFT_KEY); }catch(e){} }
+function markDirty(id){ saveDraft(); dirty.add(id); $("#publish").disabled=false; $("#publish").textContent=`บันทึกและเผยแพร่ (${dirty.size} รายการ)`; setStatus("ยังไม่ได้บันทึก"); }
 
 async function gh(path,opt={}){
   const r=await fetch(API+path+(opt.method?"":`?ref=${BRANCH}&t=${Date.now()}`),{...opt,headers:{"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opt.headers||{})}});
@@ -172,7 +176,10 @@ async function load(){
   if(!token){ $("#setup").hidden=false; $("#loading").hidden=true; return; }
   try{
     const f=await gh("menu.json");
-    sha=f.sha; const data=JSON.parse(dec(f.content)); items=(data.items||[]).map(normItem); CAMPAIGN={on:!!(data.campaign&&data.campaign.on),pct:data.campaign?+data.campaign.pct||0:10}; CATS=(data.cats&&data.cats.length?data.cats:DEFAULT_CATS).map(c=>({...c}));
+    sha=f.sha; let data=JSON.parse(dec(f.content)), draft=null;
+    try{ draft=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null"); }catch(e){}
+    if(draft&&draft.sha!==sha){ clearDraft(); draft=null; }
+    if(draft&&draft.data){ data={...data,...draft.data}; } items=(data.items||[]).map(normItem); CAMPAIGN={on:!!(data.campaign&&data.campaign.on),pct:data.campaign?+data.campaign.pct||0:10}; CATS=(data.cats&&data.cats.length?data.cats:DEFAULT_CATS).map(c=>({...c}));
     if(data.campaign){ CAMPAIGN.from=data.campaign.from||""; CAMPAIGN.to=data.campaign.to||""; }
     SWEET=Array.isArray(data.sweet)?data.sweet.map(String):DEFAULT_SWEET.slice();
     OPTIONS=(Array.isArray(data.options)?data.options:legacyOptions()).map(normGroup);
@@ -181,6 +188,7 @@ async function load(){
     dirty.clear(); pending={};
     $("#setup").hidden=true; $("#main").hidden=false; $("#bar").hidden=false;
     $("#publish").disabled=true; $("#publish").textContent="บันทึกและเผยแพร่"; setStatus("ข้อมูลล่าสุด");
+    if(draft&&draft.dirty&&draft.dirty.length){ draft.dirty.forEach(id=>dirty.add(id)); $("#publish").disabled=false; $("#publish").textContent=`บันทึกและเผยแพร่ (${dirty.size} รายการ)`; setStatus("กู้คืนสิ่งที่แก้ไว้แต่ยังไม่ได้บันทึก — กดบันทึกและเผยแพร่","bad"); }
     renderList();
   }catch(e){ $("#setup").hidden=false; $("#keyErr").textContent="เปิดเมนูไม่ได้: "+e.message; }
   $("#loading").hidden=true;
@@ -517,7 +525,7 @@ async function publish(){
     const camp={on:!!CAMPAIGN.on,pct:CAMPAIGN.pct,...(CAMPAIGN.from?{from:CAMPAIGN.from}:{}),...(CAMPAIGN.to?{to:CAMPAIGN.to}:{})};
     const body=JSON.stringify({updated:new Date().toISOString(),shop:SHOP,campaign:camp,partners:PARTNERS,sweet:SWEET,options:OPTIONS,cats:CATS,items},null,1);
     const r=await gh("menu.json",{method:"PUT",body:JSON.stringify({message:"Update menu",content:enc(body),sha,branch:BRANCH})});
-    sha=r.content.sha; pending={}; dirty.clear();
+    sha=r.content.sha; pending={}; dirty.clear(); clearDraft();
     btn.textContent="บันทึกและเผยแพร่"; renderList();
     setStatus("บันทึกแล้ว ✓ ลูกค้าจะเห็นภายใน 1–2 นาที","ok");
   }catch(e){ setStatus("บันทึกไม่สำเร็จ: "+e.message,"bad"); btn.disabled=false; }
@@ -540,7 +548,7 @@ $("#campWrap").onchange=e=>{ const el=e.target;
   else if(el.id==="shopMsg"){ SHOP.msg=el.value.trim().replace(/[<>]/g,""); markDirty("__shop"); }
   else if(el.id==="shopH"){ SHOP.hours.on=el.checked; markDirty("__shop"); renderList(); }
   else if(el.id==="shopOpen"||el.id==="shopClose"){ const o=$("#shopOpen").value, c=$("#shopClose").value; if(!o||!c||o>=c){ setStatus("เวลาเปิดต้องมาก่อนเวลาปิด","bad"); renderList(); return; } SHOP.hours.open=o; SHOP.hours.close=c; markDirty("__shop"); renderList(); } };
-$("#scrim").onclick=closeSheet;
+$("#scrim").onclick=()=>{ const b=document.querySelector("#sheetIn .btn.primary"); if(b){ b.animate([{transform:"scale(1)"},{transform:"scale(1.06)"},{transform:"scale(1)"}],{duration:350}); } };
 $("#publish").onclick=publish;
 $("#keyBtn").onclick=()=>{ $("#setup").hidden=!$("#setup").hidden; };
 $("#saveKey").onclick=()=>{ token=$("#token").value.trim(); try{localStorage.setItem("rideToken",token);}catch(e){} $("#keyErr").textContent=""; $("#token").value=""; load(); };
