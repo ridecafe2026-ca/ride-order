@@ -1,5 +1,144 @@
 {
- "updated": "2026-12-15T13:42:40.346Z",
+ "updated": "2026-12-15T14:52:21.195Z",
+ "shop": {
+  "closed": false,
+  "msg": "",
+  "hours": {
+   "on": false,
+   "open": "07:15",
+   "close": "16:00"
+  }
+ },
+ "campaign": {
+  "on": false,
+  "pct": 10
+ },
+ "partners": {
+  "gsb": {
+   "label": "พนักงานออมสิน สาขาบงคำ",
+   "pct": 10,
+   "freeAt": 5,
+   "freeItem": "americano",
+   "minDelivery": 1
+  },
+  "supalai": {
+   "label": "เพื่อนบ้านศุภาลัย",
+   "pct": 10,
+   "freeAt": 5,
+   "freeItem": "americano",
+   "minDelivery": 1
+  }
+ },
+ "sweet": [
+  "125%",
+  "100%",
+  "75%",
+  "50%",
+  "25%",
+  "0%"
+ ],
+ "options": [
+  {
+   "id": "bean",
+   "name": "เมล็ดกาแฟ",
+   "multi": false,
+   "req": true,
+   "cats": [
+    "black",
+    "white",
+    "mocktail"
+   ],
+   "items": [],
+   "not": [],
+   "choices": [
+    {
+     "name": "Long Drive",
+     "note": "ไทย+โรบัสต้า คั่วเข้ม",
+     "add": 0
+    },
+    {
+     "name": "On The Road",
+     "note": "คั่วกลางค่อนเข้ม",
+     "add": 0
+    },
+    {
+     "name": "View Point",
+     "add": 20,
+     "note": "Ethiopia คั่วอ่อน"
+    }
+   ]
+  },
+  {
+   "id": "milk",
+   "name": "นม",
+   "multi": false,
+   "req": true,
+   "cats": [],
+   "items": [
+    "latte",
+    "mocha",
+    "es-yen",
+    "cappuccino",
+    "matcha-latte",
+    "coconut-cloud-matcha",
+    "earl-grey-matcha",
+    "chocolate-no3",
+    "thai-tea",
+    "mmwooq3yr",
+    "mmxoqz4ee"
+   ],
+   "not": [],
+   "choices": [
+    {
+     "name": "นมวัว",
+     "add": 0
+    },
+    {
+     "name": "นมโอ๊ต",
+     "add": 0
+    },
+    {
+     "name": "Lactose-Free",
+     "add": 5
+    }
+   ]
+  },
+  {
+   "id": "uji",
+   "name": "อัปเกรดมัทฉะ",
+   "multi": true,
+   "req": false,
+   "cats": [
+    "matcha"
+   ],
+   "items": [],
+   "not": [],
+   "choices": [
+    {
+     "name": "เกรดพิธี",
+     "note": "Uji Ceremony",
+     "add": 30
+    }
+   ]
+  },
+  {
+   "id": "top",
+   "name": "ท็อปปิ้ง",
+   "multi": true,
+   "req": false,
+   "cats": [],
+   "items": [
+    "americano"
+   ],
+   "not": [],
+   "choices": [
+    {
+     "name": "น้ำผึ้ง",
+     "add": 5
+    }
+   ]
+  }
+ ],
  "cats": [
   {
    "id": "black",
